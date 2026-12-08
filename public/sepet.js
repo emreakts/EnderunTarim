@@ -48,6 +48,7 @@
       E.save([]); location.href = "/siparis?kod=" + d.code + "&yeni=1";
     } catch (x) { err.textContent = x.message; err.hidden = false; submit.disabled = false; }
   };
-  fetch("/api/me").then(r => r.json()).then(u => { if (u && !u.anon) for (const k of ["name", "phone", "email", "city", "district", "address"]) if (form.elements[k] && !form.elements[k].value) form.elements[k].value = u[k] || ""; }).catch(() => {});
+  fetch("/api/me").then(r => r.json()).then(u => { document.getElementById("login-nudge").hidden = !(u && u.anon); if (u && !u.anon) for (const k of ["name", "phone", "email", "city", "district", "address"]) if (form.elements[k] && !form.elements[k].value) form.elements[k].value = u[k] || ""; }).catch(() => {});
+  const dt = form.elements.date; if (dt) dt.min = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
   render();
 })();
