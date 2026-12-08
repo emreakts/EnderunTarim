@@ -23,3 +23,5 @@ details.panel{margin-bottom:14px}details summary{cursor:pointer}.addf{margin-top
 .tablewrap thead th{position:sticky;top:0;z-index:1}.tablewrap{max-height:70vh;overflow:auto}
 .ord{transition:box-shadow .2s}.ord:hover{box-shadow:0 6px 18px rgba(22,48,31,.08)}.ord .tools{margin:6px 0 0}
 #nav button svg{opacity:.85}
+
+.cargo{background:var(--soft);padding:10px;border-radius:12px}.cargo input{min-width:220px}

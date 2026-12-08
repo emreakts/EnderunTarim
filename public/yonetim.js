@@ -48,6 +48,7 @@
 
   // ---- siparişler ----
   let orders = [];
+  let CARRIERS = ["Yurtiçi Kargo", "Aras Kargo", "MNG Kargo", "PTT Kargo", "Sürat Kargo", "HepsiJet", "UPS", "Diğer"];
   async function loadOrders() {
     const st = $("ofilter").value; const d = await call("/api/admin/orders" + (st ? "?status=" + st : ""));
     if ($("ofilter").options.length === 1) for (const s of d.statuses) { const o = document.createElement("option"); o.value = s; o.textContent = LABEL[s]; $("ofilter").append(o); }
@@ -62,6 +63,7 @@
       const top = el("div"); top.append(el("strong", "", o.code + "  "), el("span", "status " + o.status, LABEL[o.status]), el("span", "muted", "  " + new Date(o.created).toLocaleString("tr-TR")));
       box.append(top, el("div", "", o.name + " · " + o.phone + " · " + o.email), el("div", "muted", o.address + ", " + o.district + "/" + o.city + (o.target_date ? " · hedef " + o.target_date : "")));
       if (o.note) box.append(el("div", "", "Not: " + o.note));
+      if (o.cargo_no) box.append(el("div", "", "📦 " + (o.cargo_company || "Kargo") + " · " + o.cargo_no));
       box.append(el("div", "", o.items.map(i => i.title + " ×" + i.qty + " " + i.unit).join(", ")));
       box.append(el("div", "", (o.payment === "havale" ? "Havale" : "Kapıda") + " · " + (o.needs_quote ? "TEKLİF GEREKLİ" : E.fmt.format(o.total))));
       const row = el("div", "tools"); const sel = document.createElement("select");
@@ -72,7 +74,16 @@
       if (nx) { const nb = el("button", "btn pine sm", "→ " + LABEL[nx]); nb.onclick = async () => { await call("/api/admin/orders/" + o.id, "PATCH", { status: nx }); E.toast(o.code + ": " + LABEL[nx]); loadOrders(); }; row.append(nb); }
       const wa = el("a", "btn line sm", "WhatsApp"); wa.href = "https://wa.me/" + String(o.phone).replace(/\D/g, "").replace(/^0/, "90"); wa.target = "_blank"; wa.rel = "noopener";
       const ph = el("a", "btn line sm", "Ara"); ph.href = "tel:" + o.phone;
-      row.append(sel, note, wa, ph); box.append(row); $("olist").append(box);
+      row.append(sel, note, wa, ph); box.append(row);
+      if (o.status === "kargoda" || o.status === "teslim") {
+        const cr = el("div", "tools cargo"); const cs = document.createElement("select"); cs.setAttribute("aria-label", "Kargo firması");
+        for (const c of CARRIERS) { const op = document.createElement("option"); op.textContent = c; if (c === (o.cargo_company || CARRIERS[0])) op.selected = true; cs.append(op); }
+        const ci = document.createElement("input"); ci.placeholder = "Kargo takip numarası"; ci.value = o.cargo_no || ""; ci.maxLength = 60; ci.setAttribute("aria-label", "Kargo takip numarası");
+        const cb = el("button", "btn pine sm", o.cargo_no ? "Güncelle" : "Takip kodunu kaydet");
+        cb.onclick = async () => { if (!ci.value.trim()) return E.toast("Takip numarası girin."); await call("/api/admin/orders/" + o.id, "PATCH", { cargo_company: cs.value, cargo_no: ci.value }); E.toast("Kargo bilgisi kaydedildi" + (o.cargo_no === ci.value.trim() ? "" : " — e-posta ayarı açıksa müşteriye bildirilir")); loadOrders(); };
+        cr.append(el("span", "muted", "📦 Kargo:"), cs, ci, cb); box.append(cr);
+      }
+      $("olist").append(box);
     }
   }
   $("ofilter").onchange = loadOrders; $("osearch").oninput = () => renderOrders();

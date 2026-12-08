@@ -21,6 +21,13 @@
       FLOW.forEach((k, i) => s.append(E.el("span", i <= idx ? "on" : "", LABEL[k]))); box.append(s);
     }
     box.append(E.el("p", "muted", new Date(o.created).toLocaleString("tr-TR") + " · " + o.district + ", " + o.city + " · " + (o.payment === "havale" ? "Havale / EFT" : "Kapıda ödeme")));
+    if (o.cargo_no) {
+      const cg = E.el("div", "cargo-box"); cg.append(E.icon("truck"), E.el("div", "", ""));
+      const d = cg.lastChild; d.append(E.el("strong", "", (o.cargo_company || "Kargo") + " takip no: "), E.el("span", "mono", o.cargo_no));
+      const copy = E.el("button", "mini", "Kopyala"); copy.type = "button"; copy.onclick = () => { navigator.clipboard && navigator.clipboard.writeText(o.cargo_no).then(() => E.toast("Takip numarası kopyalandı")); }; d.append(copy);
+      fetch("/api/carriers").then(r => r.json()).then(c => { const u = c[o.cargo_company]; if (u) { const a = E.el("a", "mini", "Kargoyu takip et"); a.href = u + encodeURIComponent(o.cargo_no); a.target = "_blank"; a.rel = "noopener"; d.append(a); } }).catch(() => {});
+      box.append(cg);
+    }
     const t = document.createElement("table"); t.innerHTML = "<thead><tr><th>Ürün</th><th>Miktar</th><th>Tutar</th></tr></thead>";
     const tb = document.createElement("tbody");
     for (const i of o.items) { const tr = document.createElement("tr"); for (const v of [i.title, i.qty + " " + i.unit, i.price == null ? "Teklif" : E.fmt.format(i.price * i.qty)]) tr.append(E.el("td", "", v)); tb.append(tr); }

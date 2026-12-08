@@ -47,6 +47,8 @@ CREATE TABLE IF NOT EXISTS mail_log(
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, to_addr TEXT, subject TEXT, status TEXT, error TEXT);
 CREATE INDEX IF NOT EXISTS idx_items_order ON order_items(order_id);
 `);
+for (const c of ["cargo_company TEXT DEFAULT ''", "cargo_no TEXT DEFAULT ''"]) { try { db.exec("ALTER TABLE orders ADD COLUMN " + c); } catch {} }
+
 let SECRET = process.env.SESSION_SECRET;
 if (!SECRET) { // yeniden başlatmada oturumlar düşmesin diye kalıcı
   const r = db.prepare("SELECT v FROM site_settings WHERE k='secret'").get();
@@ -127,7 +129,8 @@ function genCode() { return "ET-" + crypto.randomBytes(5).toString("hex").toUppe
 function orderView(o, admin) {
   const items = db.prepare("SELECT slug,title,unit,qty,price FROM order_items WHERE order_id=?").all(o.id);
   const v = { code: o.code, created: o.created, status: o.status, city: o.city, district: o.district, payment: o.payment,
-    subtotal: o.subtotal, shipping: o.shipping, total: o.total, needs_quote: !!o.needs_quote, target_date: o.target_date, items };
+    subtotal: o.subtotal, shipping: o.shipping, total: o.total, needs_quote: !!o.needs_quote, target_date: o.target_date, items,
+    cargo_company: o.cargo_company || "", cargo_no: o.cargo_no || "" };
   if (admin) Object.assign(v, { id: o.id, name: o.name, phone: o.phone, email: o.email, address: o.address, note: o.note, admin_note: o.admin_note });
   return v;
 }
@@ -169,6 +172,12 @@ function mailOrderCreated(o) { // müşteri + yönetici; hata sipariş akışın
     const adm = `Yeni sipariş: ${v.code}\n${v.name} · ${v.phone} · ${v.email}\n${v.address}, ${v.district}/${v.city}\n${v.target_date ? "Hedef tarih: " + v.target_date + "\n" : ""}${v.note ? "Not: " + v.note + "\n" : ""}\n${itemLines(v)}\n\n${v.needs_quote ? "TEKLİF GEREKLİ" : total}\nÖdeme: ${v.payment}`;
     mailer.sendMail({ to: ADMIN_EMAIL, subject: `Yeni sipariş ${v.code}${v.needs_quote ? " (teklif)" : ""}`, text: adm }, logMail).catch(() => {});
   }
+}
+const CARRIERS = { "Yurtiçi Kargo": "https://www.yurticikargo.com/tr/online-servisler/gonderi-sorgula?code=", "Aras Kargo": "https://www.araskargo.com.tr/trs/gonderi-takip?code=",
+  "MNG Kargo": "https://www.mngkargo.com.tr/gonderi-takip?code=", "PTT Kargo": "https://gonderitakip.ptt.gov.tr/Track/Verify?q=", "Sürat Kargo": "https://www.suratkargo.com.tr/gonderi-takip?code=", "HepsiJet": "", "UPS": "https://www.ups.com/track?tracknum=", "Diğer": "" };
+function mailCargo(o) {
+  const text = `Merhaba ${o.name},\n\n${o.code} kodlu siparişiniz kargoya verildi.\nKargo firması: ${o.cargo_company || "-"}\nTakip numarası: ${o.cargo_no}\n\nSipariş sayfası: ${SITE_URL}/siparis?kod=${o.code}\n\n${CONTACT}\n\nEnderun Tohum`;
+  mailer.sendMail({ to: o.email, subject: `Kargo takip numaranız (${o.code})`, text }, logMail).catch(() => {});
 }
 function mailStatus(o, status) {
   if (status === "yeni") return;
@@ -247,6 +256,7 @@ async function api(req, res, url) {
   }
 
   // --- hesap ---
+  if (p === "/api/carriers" && m === "GET") return json(res, 200, CARRIERS);
   if (p === "/api/auth/config" && m === "GET") return json(res, 200, A.configured());
   if (m === "GET" && (mm = /^\/auth\/(google|apple)$/.exec(p))) {
     const u = A.startUrl(mm[1], url.searchParams.get("next"));
@@ -338,6 +348,12 @@ async function api(req, res, url) {
         db.prepare("UPDATE orders SET status=? WHERE id=?").run(b.status, o.id);
         if (b.status !== o.status) mailStatus(o, b.status);
       }
+      if (b.cargo_company !== undefined || b.cargo_no !== undefined) {
+        const co = b.cargo_company !== undefined ? clean(b.cargo_company, 40) : o.cargo_company, no = b.cargo_no !== undefined ? clean(b.cargo_no, 60).replace(/\s+/g, "") : o.cargo_no;
+        db.prepare("UPDATE orders SET cargo_company=?, cargo_no=? WHERE id=?").run(co, no, o.id);
+        const cur = db.prepare("SELECT * FROM orders WHERE id=?").get(o.id);
+        if (no && no !== o.cargo_no && ["kargoda", "teslim"].includes(cur.status)) mailCargo(cur);
+      }
       if (b.admin_note !== undefined) db.prepare("UPDATE orders SET admin_note=? WHERE id=?").run(clean(b.admin_note, 1000), o.id);
       return json(res, 200, orderView(db.prepare("SELECT * FROM orders WHERE id=?").get(o.id), true));
     }
@@ -358,6 +374,7 @@ async function api(req, res, url) {
     }
     if (p === "/api/admin/mail" && m === "GET")
       return json(res, 200, { enabled: mailer.enabled(), log: db.prepare("SELECT ts,to_addr,subject,status,error FROM mail_log ORDER BY id DESC LIMIT 100").all() });
+    if (p === "/api/admin/carriers" && m === "GET") return json(res, 200, { carriers: Object.keys(CARRIERS) });
     if (p === "/api/admin/stats" && m === "GET") {
       const day = new Date(); day.setHours(0, 0, 0, 0); const d0 = day.getTime(), one = db.prepare.bind(db);
       const live = "status!='iptal'";

@@ -188,3 +188,6 @@ html.leaving main,html.leaving .footer,html.leaving .cta-band{opacity:0;transfor
 .foot-copy{justify-self:start}.foot-pay{justify-self:center;flex-wrap:nowrap}.foot-pay span{white-space:nowrap}.foot-links{justify-self:end;flex-wrap:wrap;justify-content:flex-end}
 @media(max-width:960px){.foot-main{grid-template-columns:1fr 1fr;gap:34px}.foot-bar{grid-template-columns:1fr;justify-items:center;text-align:center;padding-right:0;padding-bottom:84px}.foot-copy,.foot-pay,.foot-links{justify-self:center}}
 @media(max-width:640px){.foot-main{grid-template-columns:1fr}.foot-pay{flex-wrap:wrap;justify-content:center}}
+
+.cargo-box{display:flex;gap:12px;align-items:center;background:var(--soft);border-radius:12px;padding:12px 14px;margin:12px 0}.cargo-box>div{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.cargo-box .ic{font-size:22px;color:var(--pine)}.mono{font-family:ui-monospace,Menlo,monospace;font-weight:700;letter-spacing:.03em}
+.cargo-box .mini{border:1px solid var(--line);background:#fff;border-radius:8px;padding:4px 10px;cursor:pointer;font:inherit;font-size:13px;color:var(--ink);text-decoration:none}
