@@ -62,6 +62,27 @@
       const n = E.el("div"); n.append(E.el("strong", "", i.title), E.el("small", "", i.qty + " " + i.unit + (i.price == null ? "" : " × " + E.fmt.format(i.price))));
       li.append(n, E.el("span", "amt", i.price == null ? "Teklif" : E.fmt.format(i.price * i.qty))); list.append(li);
     }
+    if (o.status === "teslim") { // teslim edilen ürünler için doğrulanmış yorum
+      const rb = E.el("div", "rev-box"); rb.append(E.el("h3", "", "Ürünleri değerlendirin"), E.el("p", "muted", "Yorumunuz, siparişte kullandığınız e-posta ile doğrulanır ve onaydan sonra yayınlanır."));
+      for (const i of o.items) {
+        const row = E.el("div", "rev-item"), btn = E.el("button", "mini", "Yorum yaz"); btn.type = "button"; row.append(E.el("strong", "", i.title), btn); rb.append(row);
+        btn.onclick = () => {
+          btn.disabled = true; const f = E.el("form", "rev-form flow"); let rating = 5;
+          const stars = E.el("div", "starpick"); stars.setAttribute("role", "radiogroup"); stars.setAttribute("aria-label", "Puan");
+          const draw = () => stars.querySelectorAll("button").forEach((x, n) => { x.textContent = n < rating ? "★" : "☆"; x.setAttribute("aria-checked", String(n + 1 === rating)); });
+          for (let n = 1; n <= 5; n++) { const sb = E.el("button", "", "★"); sb.type = "button"; sb.setAttribute("role", "radio"); sb.setAttribute("aria-label", n + " yıldız"); sb.onclick = () => { rating = n; draw(); }; stars.append(sb); }
+          draw();
+          const em = document.createElement("input"); em.type = "email"; em.required = true; em.placeholder = "Sipariş e-postanız"; em.setAttribute("aria-label", "Sipariş e-postanız"); em.maxLength = 120;
+          const tx = document.createElement("textarea"); tx.required = true; tx.rows = 3; tx.maxLength = 600; tx.placeholder = "Ürün nasıldı?"; tx.setAttribute("aria-label", "Yorumunuz");
+          const msg = E.el("p", "alert"); msg.hidden = true; const go = E.el("button", "btn pine", "Gönder"); go.type = "submit";
+          f.append(stars, em, tx, msg, go); row.after(f);
+          f.onsubmit = async e => { e.preventDefault(); go.disabled = true; msg.hidden = true;
+            try { const r = await fetch("/api/reviews", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: o.code, email: em.value, slug: i.slug, rating, text: tx.value }) }); const d = await r.json(); if (!r.ok) throw new Error(d.error);
+              f.replaceChildren(E.el("p", "ok-note", d.message)); } catch (x) { msg.textContent = x.message || "Gönderilemedi"; msg.hidden = false; go.disabled = false; } };
+        };
+      }
+      box.append(rb);
+    }
     const sum = E.el("div", "ot-sum");
     if (o.needs_quote) sum.append(E.el("p", "muted", "Bazı ürünlerin fiyatı teklifle netleşir; satış ekibi sizinle iletişime geçecek."));
     else { for (const [t, v, c] of [["Ara toplam", E.fmt.format(o.subtotal)], ["Kargo", o.shipping ? E.fmt.format(o.shipping) : "Ücretsiz"], ["Toplam", E.fmt.format(o.total), "tot"]]) { const r = E.el("div", c || ""); r.append(E.el("span", "", t), E.el("strong", "", v)); sum.append(r); } }

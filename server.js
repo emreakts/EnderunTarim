@@ -46,6 +46,10 @@ CREATE TABLE IF NOT EXISTS site_settings(k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS mail_log(
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, to_addr TEXT, subject TEXT, status TEXT, error TEXT);
 CREATE INDEX IF NOT EXISTS idx_items_order ON order_items(order_id);
+CREATE TABLE IF NOT EXISTS reviews(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT NOT NULL, order_id INTEGER NOT NULL, name TEXT, rating INTEGER NOT NULL, text TEXT,
+  created INTEGER, status TEXT DEFAULT 'bekliyor', UNIQUE(order_id, slug));
+CREATE INDEX IF NOT EXISTS idx_rev_slug ON reviews(slug, status);
 `);
 for (const c of ["cargo_company TEXT DEFAULT ''", "cargo_no TEXT DEFAULT ''", "pay_status TEXT DEFAULT 'bekliyor'", "pay_ref TEXT DEFAULT ''", "paid_at INTEGER"]) { try { db.exec("ALTER TABLE orders ADD COLUMN " + c); } catch {} }
 
@@ -132,6 +136,8 @@ function productRow(r) {
 }
 const A = authMod.init(db, SECRET, SITE_URL);
 const pay = require("./payments");
+
+const ratingMap = () => new Map(db.prepare("SELECT slug, ROUND(AVG(rating),1) a, COUNT(*) n FROM reviews WHERE status='yayinda' GROUP BY slug").all().map(r => [r.slug, { avg: r.a, n: r.n }]));
 
 // ---------- ödeme ayarları (havale / IBAN + iyzico kart) ----------
 const gget = (k, d = "") => { const r = db.prepare("SELECT v FROM site_settings WHERE k=?").get(k); return r ? r.v : d; };
@@ -243,7 +249,8 @@ async function api(req, res, url) {
   const p = url.pathname, m = req.method;
 
   if (m === "GET" && p === "/api/products") {
-    const rows = db.prepare("SELECT * FROM products WHERE active=1 ORDER BY rowid").all().map(productRow);
+    const rt = ratingMap();
+    const rows = db.prepare("SELECT * FROM products WHERE active=1 ORDER BY rowid").all().map(productRow).map(r => (rt.has(r.slug) ? { ...r, rating: rt.get(r.slug) } : r));
     return json(res, 200, { shipping: { fee: SHIPPING_FEE, freeOver: FREE_SHIPPING_OVER }, products: rows }, { "Cache-Control": "public, max-age=30" });
   }
 
@@ -308,10 +315,33 @@ async function api(req, res, url) {
     return json(res, 201, { code, total, needs_quote: quote });
   }
 
+  // doğrulanmış alıcı yorumları: sipariş kodu + e-posta eşleşmeli, sipariş teslim edilmiş olmalı; yönetim onayından sonra yayınlanır
+  let mm0;
+  if (m === "GET" && (mm0 = /^\/api\/reviews\/([a-z0-9-]{1,120})$/.exec(p))) {
+    const rows = db.prepare("SELECT name,rating,text,created FROM reviews WHERE slug=? AND status='yayinda' ORDER BY id DESC LIMIT 50").all(mm0[1]);
+    const avg = rows.length ? Math.round(rows.reduce((t, r) => t + r.rating, 0) / rows.length * 10) / 10 : 0;
+    return json(res, 200, { avg, count: rows.length, reviews: rows }, { "Cache-Control": "public, max-age=30" });
+  }
+  if (m === "POST" && p === "/api/reviews") {
+    if (!sameOrigin(req)) return json(res, 403, { error: "Geçersiz istek kaynağı." });
+    if (limited("rev:" + ip(req), 10, 3600e3)) return json(res, 429, { error: "Çok fazla deneme. Daha sonra tekrar deneyin." });
+    const b = await readBody(req, 5000), code = clean(b.code, 20).toUpperCase(), email = clean(b.email, 120).toLowerCase(), slug = clean(b.slug, 120);
+    const rating = b.rating, text = clean(b.text, 600);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) return json(res, 400, { error: "Puan 1-5 arası olmalı." });
+    if (text.length < 5) return json(res, 400, { error: "Yorumunuzu birkaç kelimeyle yazın." });
+    const o = db.prepare("SELECT * FROM orders WHERE code=?").get(code);
+    const deny = () => json(res, 403, { error: "Sipariş kodu ve e-posta eşleşmiyor ya da bu ürünü henüz teslim almadınız." }); // tek mesaj: kod/e-posta tahminine ipucu vermez
+    if (!o || o.email.toLowerCase() !== email || o.status !== "teslim") return deny();
+    if (!db.prepare("SELECT 1 FROM order_items WHERE order_id=? AND slug=?").get(o.id, slug)) return deny();
+    if (db.prepare("SELECT 1 FROM reviews WHERE order_id=? AND slug=?").get(o.id, slug)) return json(res, 409, { error: "Bu ürün için zaten yorum yaptınız." });
+    const parts = o.name.trim().split(/\s+/), nm = parts.length > 1 ? parts[0] + " " + parts[parts.length - 1][0] + "." : parts[0];
+    db.prepare("INSERT INTO reviews(slug,order_id,name,rating,text,created) VALUES(?,?,?,?,?,?)").run(slug, o.id, nm, rating, text, Date.now());
+    return json(res, 201, { ok: true, message: "Teşekkürler! Yorumunuz onaylandıktan sonra yayınlanacak." });
+  }
+
   if (m === "GET" && p === "/api/payment-info") return json(res, 200, { kart: cardAvailable(), havale: true, kapida: true });
 
   // kart: ödeme sayfasını (yeniden) aç
-  let mm0;
   if (m === "POST" && (mm0 = /^\/api\/orders\/(ET-[0-9A-F]{10})\/pay$/.exec(p))) {
     if (!sameOrigin(req)) return json(res, 403, { error: "Geçersiz istek kaynağı." });
     if (limited("pay:" + ip(req), 15, 600e3)) return json(res, 429, { error: "Çok fazla deneme." });
@@ -505,6 +535,15 @@ async function api(req, res, url) {
       }
       return json(res, 200, settingsView());
     }
+    if (p === "/api/admin/reviews" && m === "GET") {
+      const rows = db.prepare("SELECT r.*, (SELECT title FROM products WHERE slug=r.slug) title, (SELECT code FROM orders WHERE id=r.order_id) code FROM reviews r ORDER BY r.id DESC LIMIT 300").all();
+      return json(res, 200, { reviews: rows });
+    }
+    if ((mm = /^\/api\/admin\/reviews\/(\d+)$/.exec(p)) && m === "PATCH") {
+      const b = await readBody(req, 500); if (!["yayinda", "red", "bekliyor"].includes(b.status)) return json(res, 400, { error: "Geçersiz durum." });
+      db.prepare("UPDATE reviews SET status=? WHERE id=?").run(b.status, Number(mm[1])); return json(res, 200, { ok: true });
+    }
+    if ((mm = /^\/api\/admin\/reviews\/(\d+)$/.exec(p)) && m === "DELETE") { db.prepare("DELETE FROM reviews WHERE id=?").run(Number(mm[1])); return json(res, 200, { ok: true }); }
     if (p === "/api/admin/payments/check" && m === "POST") {
       const c = cardCfg(); if (!c.configured) return json(res, 400, { error: "Anahtarlar kayıtlı değil." });
       try { return json(res, 200, await pay.check(c)); } catch (e) { return json(res, 200, { ok: false, error: "iyzico'ya ulaşılamadı: " + e.message }); }
@@ -594,8 +633,10 @@ function productPage(html, slug) { // arama motorları ve paylaşım önizlemesi
   const r = db.prepare("SELECT * FROM products WHERE slug=? AND active=1").get(slug); if (!r) return html;
   const p = productRow(r), title = p.title + " · Enderun Tohum", url = SITE_URL + "/urun/" + encodeURIComponent(slug);
   const desc = `${p.title} — ${p.group === "Fide" ? "sebze fidesi" : "sebze tohumu"}. ${p.price != null ? "Fiyat: " + tl(p.price) + " / " + p.unit + ". " : ""}Kayıt olmadan sipariş, takip kodu, havale ya da kapıda ödeme.`;
+  const rt = ratingMap().get(slug);
   const ld = { "@context": "https://schema.org", "@type": "Product", name: p.title, category: p.family, image: SITE_URL + p.photo, description: desc, sku: slug, brand: { "@type": "Brand", name: "Enderun Tohum" },
-    offers: p.price != null ? { "@type": "Offer", url, priceCurrency: "TRY", price: p.price, availability: p.stock === 0 ? "https://schema.org/OutOfStock" : "https://schema.org/InStock" } : undefined };
+    offers: p.price != null ? { "@type": "Offer", url, priceCurrency: "TRY", price: p.price, availability: p.stock === 0 ? "https://schema.org/OutOfStock" : "https://schema.org/InStock" } : undefined,
+    aggregateRating: rt ? { "@type": "AggregateRating", ratingValue: rt.avg, reviewCount: rt.n } : undefined };
   const ldJson = JSON.stringify(ld).replace(/</g, "\\u003c");
   return html.replace(/<title>[^<]*<\/title>/, () => "<title>" + escH(title) + "</title>")
     .replace(/(<meta name="description" content=")[^"]*"/, (m, a) => a + escH(desc) + '"')

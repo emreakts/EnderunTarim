@@ -5,6 +5,7 @@
 <button data-tab="dash" class="on"><svg class="ic"><use href="/icons.svg#list"/></svg>Özet</button>
 <button data-tab="orders"><svg class="ic"><use href="/icons.svg#bag"/></svg>Siparişler<b id="n-new" hidden></b></button>
 <button data-tab="products"><svg class="ic"><use href="/icons.svg#seed"/></svg>Ürün ve stok</button>
+<button data-tab="reviews"><svg class="ic"><use href="/icons.svg#chat"/></svg>Yorumlar<b id="n-rev" hidden></b></button>
 <button data-tab="users"><svg class="ic"><use href="/icons.svg#user"/></svg>Kullanıcılar</button>
 <button data-tab="settings"><svg class="ic"><use href="/icons.svg#shield"/></svg>Ayarlar ve e-posta</button></nav>
 <div class="side-foot"><button id="refresh" class="btn line">↻ Yenile</button><a class="btn line" href="/" target="_blank" rel="noopener">Siteyi gör ↗</a><button id="logout" class="btn line">Çıkış</button></div></aside>
@@ -19,6 +20,7 @@
 <label>Paket bilgisi <small>(isteğe bağlı)</small><input name="pack" maxlength="120"></label><button class="btn pine">Ürünü ekle</button></form></details>
 <div class="panel"><strong>Toplu fiyat</strong><div class="tools"><select id="bgroup"><option value="">Grup</option><option>Tohum</option><option>Fide</option></select><select id="bfamily"><option value="">Tür</option></select><input id="bprice" type="number" min="0" step="0.01" placeholder="Fiyat (TL)"><button id="bgo" class="btn pine">Uygula</button></div></div>
 <div class="tools"><input id="psearch" type="search" placeholder="Ürün ara…"><select id="pfilter"><option value="">Tümü</option><option value="low">Azalan stok</option><option value="out">Stoğu biten</option><option value="noprice">Fiyatsız</option><option value="off">Pasif</option></select><span id="pcount" class="muted"></span></div><div id="plist" class="tablewrap"></div></section>
+<section id="p-reviews" class="page" hidden><h1>Yorumlar</h1><div class="tools"><select id="rfilter" aria-label="Durum"><option value="">Tüm yorumlar</option><option value="bekliyor">Onay bekleyen</option><option value="yayinda">Yayında</option><option value="red">Reddedilen</option></select></div><div id="rlist"></div></section>
 <section id="p-users" class="page" hidden><h1>Kullanıcılar</h1><div class="tools"><input id="usearch" type="search" placeholder="Ad veya e-posta ara…"><span id="ucount" class="muted"></span></div><div id="ulist" class="tablewrap"></div></section>
 <section id="p-settings" class="page" hidden><h1>Ödeme, ayarlar ve e-posta</h1>
 <div class="panel flow"><h3>Banka hesapları <small>(havale / EFT)</small></h3><p class="muted">Havale seçen müşteriye sipariş sayfasında ve e-postada gösterilir. IBAN kontrol basamağıyla doğrulanır.</p><div id="bank-list" class="banks"></div><div class="tools"><button id="bank-add" type="button" class="btn line">＋ Hesap ekle</button><button id="bank-save" type="button" class="btn pine">Hesapları kaydet</button></div><p id="bank-msg" class="ok" hidden></p></div>

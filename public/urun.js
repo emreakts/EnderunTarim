@@ -35,6 +35,12 @@
   const tools = E.el("div", "prodtools"); tools.append(E.favBtn(p, true), share);
   info.append(dl, act, tools, perks, wa);
   root.replaceChildren(fig, info);
+  fetch("/api/reviews/" + encodeURIComponent(slug)).then(r => r.json()).then(d => {
+    const sum = document.getElementById("rev-sum"), list = document.getElementById("rev-list");
+    if (!d.count) { sum.append(E.el("p", "muted", "Henüz değerlendirme yok. Ürünü teslim alan müşterilerimiz, sipariş takip sayfasından yorum yazabilir.")); return; }
+    const big = E.el("div", "rev-big"); big.append(E.el("strong", "", d.avg.toFixed(1)), E.el("span", "stars", E.stars(d.avg)), E.el("small", "", d.count + " değerlendirme")); sum.append(big);
+    for (const r of d.reviews) { const c = E.el("article", "rev"); const h = E.el("header"); h.append(E.el("span", "stars", E.stars(r.rating)), E.el("b", "", r.name), E.el("small", "", new Date(r.created).toLocaleDateString("tr-TR"))); c.append(h, E.el("p", "", r.text), E.el("small", "verified", "✓ Doğrulanmış alıcı")); list.append(c); }
+  }).catch(() => {});
   const rel = products.filter(x => x.family === p.family && x.slug !== p.slug).sort((a, b) => (a.group === p.group ? -1 : 1) - (b.group === p.group ? -1 : 1)).slice(0, 4);
   if (rel.length) { const box = document.getElementById("related"); for (const r of rel) box.append(E.card(r)); document.getElementById("related-wrap").hidden = false; }
 })();

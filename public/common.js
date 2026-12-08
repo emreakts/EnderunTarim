@@ -14,6 +14,7 @@
       if (f) f.qty = Math.min(1000000, f.qty + qty); else c.push({ slug, qty });
       E.save(c);
     },
+    stars(n) { const r = Math.round(n); return "★".repeat(r) + "☆".repeat(5 - r); },
     favs() { try { const f = JSON.parse(localStorage.getItem("enderun-fav-v1")); return Array.isArray(f) ? f.filter(x => typeof x === "string") : []; } catch { return []; } },
     favToggle(slug) { const f = E.favs(), i = f.indexOf(slug); if (i < 0) f.push(slug); else f.splice(i, 1); try { localStorage.setItem("enderun-fav-v1", JSON.stringify(f)); } catch {} E.favBadge(); return i < 0; },
     favBadge() { const b = document.getElementById("fav-count"); if (b) { const n = E.favs().length; b.textContent = String(n); b.hidden = !n; } },
@@ -54,7 +55,9 @@
     const st = E.stockText(p); if (st) price.append(E.el("small", "", st));
     const add = E.el("button", "add"); add.type = "button"; add.append(E.icon("bag")); add.disabled = p.stock === 0; add.setAttribute("aria-label", p.title + " sepete ekle");
     add.onclick = () => { E.add(p.slug, 1); E.toast(p.title + " sepete eklendi", { text: "Sepete git", href: "/sepet" }); };
-    bottom.append(price, add); body.append(E.el("span", "fam", p.family), h, bottom); art.append(a, body); return art;
+    bottom.append(price, add); body.append(E.el("span", "fam", p.family), h);
+    if (p.rating) { const rt = E.el("span", "rate"); rt.append(E.el("b", "", "★ " + p.rating.avg.toFixed(1)), document.createTextNode(" (" + p.rating.n + ")")); rt.setAttribute("aria-label", p.rating.n + " değerlendirme, ortalama " + p.rating.avg); body.append(rt); }
+    body.append(bottom); art.append(a, body); return art;
   };
   window.E = E;
   document.addEventListener("DOMContentLoaded", () => {

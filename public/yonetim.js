@@ -21,7 +21,7 @@
     e.target.password.value = ""; start();
   };
   $("logout").onclick = async () => { await call("/api/admin/logout", "POST", {}).catch(() => {}); location.reload(); };
-  const loaders = { dash: loadDash, orders: loadOrders, products: loadProducts, users: loadUsers, settings: loadSettings };
+  const loaders = { dash: loadDash, orders: loadOrders, products: loadProducts, reviews: loadReviews, users: loadUsers, settings: loadSettings };
   function tab(name) {
     document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
     document.querySelectorAll(".page").forEach(p => p.hidden = p.id !== "p-" + name);
@@ -151,6 +151,25 @@
   async function loadUsers() { users = (await call("/api/admin/users")).users; renderUsers(); }
   $("usearch").oninput = renderUsers;
 
+  // ---- yorumlar ----
+  let revs = [];
+  const RL = { bekliyor: "Onay bekliyor", yayinda: "Yayında", red: "Reddedildi" };
+  function renderReviews() {
+    const f = $("rfilter").value, list = revs.filter(r => !f || r.status === f); $("rlist").replaceChildren();
+    if (!list.length) $("rlist").append(el("p", "muted panel", "Yorum yok."));
+    for (const r of list) {
+      const box = el("div", "ord"), top = el("div"); top.append(el("strong", "", E.stars(r.rating) + "  " + (r.title || r.slug) + "  "), el("span", "status " + (r.status === "yayinda" ? "teslim" : r.status === "red" ? "iptal" : "yeni"), RL[r.status]), el("span", "muted", "  " + new Date(r.created).toLocaleString("tr-TR")));
+      box.append(top, el("div", "", r.text), el("div", "muted", r.name + " · sipariş " + (r.code || "-")));
+      const row = el("div", "tools"), act = (label, st, cls) => { const b = el("button", "btn " + cls + " sm", label); b.onclick = async () => { await call("/api/admin/reviews/" + r.id, "PATCH", { status: st }); E.toast("Yorum güncellendi"); loadReviews(); }; return b; };
+      if (r.status !== "yayinda") row.append(act("✓ Yayınla", "yayinda", "pine"));
+      if (r.status !== "red") row.append(act("Reddet", "red", "line"));
+      const del = el("button", "btn line sm", "Sil"); del.onclick = async () => { if (!confirm("Yorum kalıcı silinsin mi?")) return; await call("/api/admin/reviews/" + r.id, "DELETE"); E.toast("Yorum silindi"); loadReviews(); };
+      row.append(del); box.append(row); $("rlist").append(box);
+    }
+  }
+  async function loadReviews() { revs = (await call("/api/admin/reviews")).reviews; const n = revs.filter(r => r.status === "bekliyor").length; $("n-rev").textContent = n; $("n-rev").hidden = !n; renderReviews(); }
+  $("rfilter").onchange = renderReviews;
+
   // ---- ayarlar ----
   async function loadSettings() {
     const st = await call("/api/admin/settings"); $("set-credits").checked = st.show_credits; renderBanks(st.banks); renderCard(st.card);
@@ -204,4 +223,5 @@
   setInterval(() => { if (!$("app").hidden && !document.hidden && document.querySelector("#nav .on").dataset.tab === "dash") loadDash().catch(() => {}); }, 60000);
   function start() { $("loginbox").hidden = true; $("app").hidden = false; const h = location.hash.slice(1); tab(loaders[h] ? h : "dash"); }
   fetch("/api/admin/stats").then(r => { if (r.ok) start(); });
+  window.addEventListener("load", () => setTimeout(() => { if (!$("app").hidden) loadReviews().catch(() => {}); }, 800)); // bekleyen yorum rozeti
 })();

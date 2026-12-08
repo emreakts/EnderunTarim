@@ -276,3 +276,11 @@ html.leaving main,html.leaving .footer,html.leaving .cta-band{opacity:0;transfor
 @media(max-width:560px){#sort{min-width:0;width:100%}}
 @media(max-width:640px){#katalog .tools select{flex:1 1 100%;min-width:0;width:100%}#katalog .tools .searchbox{flex:1 1 100%}.stockonly{flex:1 1 100%;min-height:44px}}
 .stockonly{min-height:44px}
+
+/* yorumlar */
+.rate{font-size:13px;color:var(--muted)}.rate b{color:#c98a00}.stars{color:#e0a100;letter-spacing:2px}
+.revs{padding-top:34px}.rev-sum{margin:10px 0 18px}.rev-big{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.rev-big strong{font-size:38px;line-height:1}.rev-big .stars{font-size:22px}
+.rev-list{display:grid;gap:12px}.rev{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:6px}.rev header{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.rev p{margin:0}.rev .verified{color:var(--pine);font-weight:600}
+.rev-box{margin:18px 0;padding:18px;border:1px solid var(--line);border-radius:18px;background:#fbfdf9;display:grid;gap:10px}.rev-box h3,.rev-box p{margin:0}
+.rev-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.rev-form{padding:12px;background:#fff;border:1px solid var(--line);border-radius:14px}
+.starpick{display:flex;gap:4px}.starpick button{border:0;background:none;font-size:30px;line-height:1;color:#e0a100;cursor:pointer;padding:2px 4px;min-width:40px;min-height:40px}.ok-note{margin:0;color:var(--pine);font-weight:600}
