@@ -69,7 +69,9 @@ if (db.prepare("SELECT COUNT(*) n FROM products").get().n === 0) {
 const MIME = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml", ".ico": "image/x-icon" };
 const SEC = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY",
-  "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'" };
+  "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()", "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Resource-Policy": "same-origin",
+  ...(process.env.SITE_URL && process.env.SITE_URL.startsWith("https://") ? { "Strict-Transport-Security": "max-age=31536000; includeSubDomains" } : {}) };
 
 function send(res, code, body, headers = {}) {
   res.writeHead(code, { ...SEC, ...headers });
@@ -80,7 +82,8 @@ const json = (res, code, obj, h = {}) => send(res, code, JSON.stringify(obj), { 
 function readBody(req, max = 100_000) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
-    req.on("data", c => { size += c.length; if (size > max) { reject(Object.assign(new Error("büyük"), { status: 413 })); req.destroy(); } else chunks.push(c); });
+    let over = false;
+    req.on("data", c => { size += c.length; if (over) return; if (size > max) { over = true; chunks.length = 0; reject(Object.assign(new Error("İstek çok büyük."), { status: 413 })); } else chunks.push(c); }); // yanıt gidebilsin diye bağlantı kesilmez, fazlası atılır
     req.on("end", () => { try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {}); } catch { reject(Object.assign(new Error("geçersiz JSON"), { status: 400 })); } });
     req.on("error", reject);
   });
@@ -93,14 +96,18 @@ function limited(key, max, windowMs) {
   if (hits.size > 5000) for (const [k, v] of hits) if (!v.some(t => now - t < windowMs)) hits.delete(k);
   return arr.length > max;
 }
-const ip = req => req.socket.remoteAddress || "?";
+// Ters vekil (nginx, Cloudflare…) arkasında gerçek istemci adresi: TRUST_PROXY=1 iken X-Forwarded-For'un SON girişi (vekilin eklediği) kullanılır.
+const TRUST_PROXY = process.env.TRUST_PROXY === "1";
+const ip = req => TRUST_PROXY && req.headers["x-forwarded-for"] ? String(req.headers["x-forwarded-for"]).split(",").pop().trim().slice(0, 45) : req.socket.remoteAddress || "?";
 
 const sign = v => crypto.createHmac("sha256", SECRET).update(v).digest("base64url");
-function makeToken() { const exp = String(Date.now() + 12 * 3600e3); return exp + "." + sign(exp); }
+// yönetici oturumu: çıkışta dönem (epoch) artar → önceden alınmış çerezler geçersiz olur
+const epoch = () => db.prepare("SELECT v FROM site_settings WHERE k='adm_epoch'").get()?.v || "0";
+function makeToken() { const exp = String(Date.now() + 12 * 3600e3); return exp + "." + sign(exp + ":" + epoch()); }
 function validToken(t) {
   if (!t) return false; const [exp, sig] = t.split(".");
   if (!exp || !sig || Number(exp) < Date.now()) return false;
-  const a = Buffer.from(sig), b = Buffer.from(sign(exp));
+  const a = Buffer.from(sig), b = Buffer.from(sign(exp + ":" + epoch()));
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 function isAdmin(req) {
@@ -419,7 +426,10 @@ async function api(req, res, url) {
     if (!isAdmin(req)) return json(res, 401, { error: "Giriş gerekli." });
     if (m !== "GET" && !sameOrigin(req)) return json(res, 403, { error: "Geçersiz istek kaynağı." });
 
-    if (p === "/api/admin/logout" && m === "POST") return json(res, 200, { ok: true }, { "Set-Cookie": "adm=; HttpOnly; Path=/; Max-Age=0" });
+    if (p === "/api/admin/logout" && m === "POST") {
+      db.prepare("INSERT INTO site_settings(k,v) VALUES('adm_epoch',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").run(String(Number(epoch()) + 1));
+      return json(res, 200, { ok: true }, { "Set-Cookie": "adm=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0" });
+    }
 
     if (p === "/api/admin/orders" && m === "GET") {
       const st = url.searchParams.get("status");
@@ -578,7 +588,21 @@ async function api(req, res, url) {
 }
 
 // ---------- statik ----------
-const PAGES = { "/hesabim": "hesabim.html", "/giris": "giris.html", "/gorsel-kaynaklari": "gorseller.html", "/": "index.html", "/sepet": "sepet.html", "/siparis": "siparis.html", "/yonetim": "yonetim.html", "/kurumsal": "kurumsal.html" };
+const PAGES = { "/hesabim": "hesabim.html", "/favoriler": "favoriler.html", "/giris": "giris.html", "/gorsel-kaynaklari": "gorseller.html", "/": "index.html", "/sepet": "sepet.html", "/siparis": "siparis.html", "/yonetim": "yonetim.html", "/kurumsal": "kurumsal.html" };
+const escH = t => String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function productPage(html, slug) { // arama motorları ve paylaşım önizlemesi için ürün başlığı, açıklama ve JSON-LD
+  const r = db.prepare("SELECT * FROM products WHERE slug=? AND active=1").get(slug); if (!r) return html;
+  const p = productRow(r), title = p.title + " · Enderun Tohum", url = SITE_URL + "/urun/" + encodeURIComponent(slug);
+  const desc = `${p.title} — ${p.group === "Fide" ? "sebze fidesi" : "sebze tohumu"}. ${p.price != null ? "Fiyat: " + tl(p.price) + " / " + p.unit + ". " : ""}Kayıt olmadan sipariş, takip kodu, havale ya da kapıda ödeme.`;
+  const ld = { "@context": "https://schema.org", "@type": "Product", name: p.title, category: p.family, image: SITE_URL + p.photo, description: desc, sku: slug, brand: { "@type": "Brand", name: "Enderun Tohum" },
+    offers: p.price != null ? { "@type": "Offer", url, priceCurrency: "TRY", price: p.price, availability: p.stock === 0 ? "https://schema.org/OutOfStock" : "https://schema.org/InStock" } : undefined };
+  const ldJson = JSON.stringify(ld).replace(/</g, "\\u003c");
+  return html.replace(/<title>[^<]*<\/title>/, () => "<title>" + escH(title) + "</title>")
+    .replace(/(<meta name="description" content=")[^"]*"/, (m, a) => a + escH(desc) + '"')
+    .replace(/(<meta property="og:title" content=")[^"]*"/, (m, a) => a + escH(title) + '"')
+    .replace(/(<meta property="og:description" content=")[^"]*"/, (m, a) => a + escH(desc) + '"')
+    .replace("</head>", () => `<link rel="canonical" href="${escH(url)}"><meta property="og:url" content="${escH(url)}"><meta property="og:image" content="${escH(SITE_URL + p.photo)}"><script type="application/ld+json">${ldJson}</script></head>`);
+}
 function serveStatic(req, res, url) {
   if (url.pathname === "/gorsel-kaynaklari" && !flag("show_credits")) return send(res, 302, "", { Location: "/" }); // yönetimden kapalı
   let rel = PAGES[url.pathname];
@@ -600,7 +624,9 @@ function serveStatic(req, res, url) {
     return send(res, 200, fs.readFileSync(file), { "Content-Type": MIME[ext] || "application/octet-stream", "Cache-Control": cache, ETag: etag });
   }
   if (ext === ".html") {
-    return send(res, 200, renderHtml(fs.readFileSync(file, "utf8")), { "Content-Type": MIME[ext], "Cache-Control": cache });
+    let html = renderHtml(fs.readFileSync(file, "utf8"));
+    if (url.pathname.startsWith("/urun/")) { try { html = productPage(html, decodeURIComponent(url.pathname.slice(6)).replace(/\/$/, "")); } catch {} }
+    return send(res, 200, html, { "Content-Type": MIME[ext], "Cache-Control": cache });
   }
   send(res, 200, fs.readFileSync(file), { "Content-Type": MIME[ext] || "application/octet-stream", "Cache-Control": cache });
 }
@@ -610,9 +636,14 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://x");
     if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/") || url.pathname === "/odeme/donus") return await api(req, res, url);
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "Yöntem yok");
+    if (url.pathname === "/robots.txt") return send(res, 200, `User-agent: *\nDisallow: /yonetim\nDisallow: /api/\nDisallow: /auth/\nDisallow: /sepet\nDisallow: /hesabim\nDisallow: /odeme/\nSitemap: ${SITE_URL}/sitemap.xml\n`, { "Content-Type": "text/plain; charset=utf-8" });
+    if (url.pathname === "/sitemap.xml") {
+      const urls = ["/", "/kurumsal", "/siparis", "/giris", ...db.prepare("SELECT slug FROM products WHERE active=1 ORDER BY rowid").all().map(r => "/urun/" + encodeURIComponent(r.slug))];
+      return send(res, 200, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `<url><loc>${escH(SITE_URL + u)}</loc></url>`).join("\n")}\n</urlset>\n`, { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" });
+    }
     serveStatic(req, res, url);
   } catch (e) {
-    if (e.status) return json(res, e.status, { error: e.message });
+    if (e.status) return json(res, e.status, { error: e.message }, e.status === 413 ? { Connection: "close" } : {});
     console.error(e); json(res, 500, { error: "Sunucu hatası." });
   }
 });

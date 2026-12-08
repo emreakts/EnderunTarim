@@ -30,7 +30,10 @@
   for (const t of ["Kayıt olmadan sipariş verin", "Sipariş sonrası takip kodu e-postanıza gelir", "Havale / EFT ya da kapıda ödeme"]) { const li = E.el("li"); li.append(E.icon("check"), document.createTextNode(t)); perks.append(li); }
   const wa = E.el("a", "askwa"); wa.href = "https://wa.me/905307757154?text=" + encodeURIComponent("Merhaba, \"" + p.title + "\" hakkında bilgi almak istiyorum.");
   wa.target = "_blank"; wa.rel = "noopener"; wa.append(E.icon("wa"), document.createTextNode("Bu ürün hakkında WhatsApp'tan sorun"));
-  info.append(dl, act, perks, wa);
+  const share = E.el("button", "mini sharebtn"); share.type = "button"; share.append(E.icon("share"), document.createTextNode("Paylaş"));
+  share.onclick = async () => { const data = { title: p.title, url: location.href }; try { if (navigator.share) await navigator.share(data); else { await navigator.clipboard.writeText(location.href); E.toast("Bağlantı kopyalandı"); } } catch {} };
+  const tools = E.el("div", "prodtools"); tools.append(E.favBtn(p, true), share);
+  info.append(dl, act, tools, perks, wa);
   root.replaceChildren(fig, info);
   const rel = products.filter(x => x.family === p.family && x.slug !== p.slug).sort((a, b) => (a.group === p.group ? -1 : 1) - (b.group === p.group ? -1 : 1)).slice(0, 4);
   if (rel.length) { const box = document.getElementById("related"); for (const r of rel) box.append(E.card(r)); document.getElementById("related-wrap").hidden = false; }

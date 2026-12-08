@@ -50,3 +50,9 @@ Kurumsal/KVKK/mesafeli satış metinleri (`public/kurumsal.html`), e-posta bildi
 - Kart bilgisi sitede hiç görünmez: müşteri iyzico'nun güvenli sayfasında öder, dönüşte sonuç iyzico'dan **sunucudan sunucuya doğrulanır** (tutar ve sipariş kodu eşleşmeli). Geri dönüş adresi `SITE_URL/odeme/donus` (canlıda **https** şart; `SITE_URL` doğru ayarlanmalı).
 - Fiyatı teklifle netleşen siparişlerde kart seçeneği çıkmaz. Ödeme başarısız olursa müşteri sipariş sayfasından "Ödemeyi tekrar dene" diyebilir; ödeme sayfası hiç açılamazsa sipariş iptal edilip stok iade edilir.
 - Siparişlerde **Ödendi / Ödeme bekliyor / Ödeme başarısız** rozeti ve havale için "✓ Ödeme alındı" düğmesi vardır; CSV'de "Ödeme durumu" sütunu bulunur.
+
+## Güvenlik notları
+
+- Ters vekil (nginx, Cloudflare vb.) arkasında yayınlıyorsanız `TRUST_PROXY=1` verin; yoksa hız sınırları tüm ziyaretçileri tek adres sayar. Vekilin `X-Forwarded-For` başlığını **kendisinin** yazdığından emin olun (istemciden gelen değeri ezmeli).
+- `SITE_URL` https ise HSTS ve `Secure` çerez otomatik açılır.
+- Yönetici çıkışı, önceden alınmış oturum çerezlerini de geçersiz kılar.
