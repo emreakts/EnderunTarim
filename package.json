@@ -1,0 +1,8 @@
+{
+  "name": "enderun-tohum",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Enderun Tohum e-ticaret sitesi (bağımlılıksız Node.js, SQLite)",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=22.13" }
+}

@@ -1,0 +1,39 @@
+# Enderun Tohum — e-ticaret sitesi
+
+Kaynak siteden (enderun-tohum.hasandorum-07.chatgpt.site) çekilen **423 ürün** (240 tohum, 183 fide), sepet + sipariş + takip + yönetim paneli.
+Bağımlılık yok: sadece Node.js >= 22.13 (yerleşik `node:sqlite`).
+
+## Çalıştırma
+```bash
+cd enderun-tohum
+ADMIN_PASSWORD='güçlü-bir-şifre' SESSION_SECRET="$(openssl rand -hex 32)" node server.js
+```
+- Site: http://localhost:3000 · Yönetim: http://localhost:3000/yonetim
+- Ortam: `PORT`, `DB_FILE` (vars. `data/shop.sqlite3`), `SHIPPING_FEE`, `FREE_SHIPPING_OVER` (TL).
+- **E-posta** (sipariş onayı müşteriye, yeni sipariş bildirimi `ADMIN_EMAIL`'e [vars. enderuntarim@gmail.com], durum değişikliği müşteriye):
+  `SMTP_HOST`, `SMTP_PORT` (465 = SSL; 587 = STARTTLS; `SMTP_SECURE=1` zorla SSL), `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, `SITE_URL` (takip bağlantısı için, örn. https://enderuntohum.com), `BANK_INFO` (havale hesabı metni).
+  SMTP ayarlı değilse e-posta gönderilmez, yalnızca `mail_log` tablosuna "atlandi" yazılır. Gmail için uygulama şifresi (2 adımlı doğrulama açık) kullanın.
+- Üretimde HTTPS arkasında çalıştırın (nginx/Caddy; `X-Forwarded-Proto: https` iletin).
+
+## Özellikler
+- Katalog: grup/tür filtresi, arama, ürün sayfası, sepet (tarayıcıda saklanır).
+- Sipariş: sunucuda fiyat/stok doğrulama, stok düşme, takip kodu `ET-XXXXXXXXXX`, `/siparis` sayfasından takip.
+- Ödeme: Havale/EFT ve kapıda ödeme. Online kart ödemesi YOK (iyzico/PayTR entegrasyonu ayrı iş).
+- Yönetim: siparişleri listele / durum değiştir (iptalde stok iade) / not, CSV dışa aktarım, ürün fiyat-stok-aktif düzenleme, tür bazlı toplu fiyat.
+- **Görsel kaynakları** (fotoğraf yazar/lisans listesi): yönetim → "Site ayarları" onay kutusuyla açılır/kapanır. Açıkken footer'da bağlantı ve `/gorsel-kaynaklari` sayfası yayınlanır; kapalıyken (varsayılan) bağlantı yok, adres ana sayfaya yönlenir. Veri: `data/gorsel-lisanslari.json`.
+- Kaynak sitede fiyat yok ("teklifle teyit"): fiyatsız ürün içeren sipariş "teklif gerekli" olarak kaydedilir; yönetimden fiyat girilince normal satılır.
+
+## Yapılacaklar (yayın öncesi)
+Kurumsal/KVKK/mesafeli satış metinleri (`public/kurumsal.html`), e-posta bildirimi, kart ödemesi, ürün açıklamaları ve gerçek fotoğraflar .
+
+## Görseller
+34 ürün türü için Wikimedia Commons fotoğrafları (`public/images/f/`). Lisans/yazar kayıtları `data/gorsel-lisanslari.json` içinde (sitede yayınlanmıyor). Çeşide özel 9 temsili görsel kaynak siteden alınmıştır. Fotoğraflar çeşidi değil türü gösterir.
+
+## Hesap sistemi (üyelik)
+- E-posta + şifre (scrypt), Google ve Apple ile giriş; oturum çerezi `usr` (HttpOnly, SameSite=Lax, 30 gün). Oturum gizli anahtarı `SESSION_SECRET` ya da otomatik üretilip veritabanında saklanır.
+- Giriş sayfası `/giris`, hesap sayfası `/hesabim` (profil, şifre, siparişler). Üye sepette bilgileri otomatik doldurur; siparişler hesaba bağlanır. Üyeliksiz sipariş yine mümkündür.
+- Google/Apple düğmeleri yalnızca ortam değişkenleri tanımlıysa görünür:
+  - `GOOGLE_CLIENT_ID` — Google Cloud Console → OAuth istemcisi (Web). Yetkili yönlendirme URI: `SITE_URL/auth/google/callback`
+  - `APPLE_CLIENT_ID` — Apple Developer → Services ID. Return URL: `SITE_URL/auth/apple/callback` (https ve alan adı gerekir; Apple localhost kabul etmez)
+  - `SITE_URL` — sitenin tam adresi (örn. `https://enderuntohum.com`)
+- Akış: sağlayıcıya yönlendirme → imzalı `id_token` form_post ile geri döner → sunucu RS256 imzası, iss/aud/exp/nonce doğrular. Aynı doğrulanmış e-postaya sahip hesapla otomatik bağlanır.

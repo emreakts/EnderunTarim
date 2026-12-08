@@ -1,0 +1,11 @@
+<!doctype html><html lang="tr"><head><!--@HEAD--><title>Hesabım · Enderun Tohum</title><meta name="description" content="Hesap bilgileriniz ve siparişleriniz."><meta property="og:title" content="Hesabım · Enderun Tohum"><meta property="og:description" content="Hesap bilgileriniz ve siparişleriniz."></head><body><!--@HEADER--><main id="main" class="wrap"><h1 class="page-title">Hesabım</h1><p class="lead" id="hello">Yükleniyor…</p>
+<div class="acc"><div class="stack"><form id="profile" class="panel flow"><h2>Hesap bilgilerim</h2>
+<label>E-posta<input name="email" type="email" disabled></label>
+<label>Ad soyad<input name="name" maxlength="90" autocomplete="name"></label>
+<div class="row2"><label>Telefon<input name="phone" type="tel" maxlength="25" autocomplete="tel"></label><label>İl<input name="city" maxlength="60" autocomplete="address-level1"></label></div>
+<div class="row2"><label>İlçe<input name="district" maxlength="60" autocomplete="address-level2"></label><span></span></div>
+<label>Açık adres<textarea name="address" maxlength="300" rows="3" autocomplete="street-address"></textarea></label>
+<div class="row-actions"><button class="btn pine"><svg class="ic"><use href="/icons.svg#check"/></svg>Kaydet</button><button type="button" id="logout" class="btn line">Çıkış yap</button></div>
+<p id="linked" class="muted small"></p></form>
+<form id="pwf" class="panel flow"><h2>Şifre</h2><label id="l-cur">Mevcut şifre<input name="current" type="password" autocomplete="current-password"></label><label>Yeni şifre <small>(en az 8 karakter)</small><input name="password" type="password" minlength="8" autocomplete="new-password" required></label><p id="pwerr" class="alert" hidden></p><button class="btn line">Şifreyi kaydet</button></form></div>
+<section class="panel"><h2>Siparişlerim</h2><div id="orders"></div></section></div></main><!--@FOOTER--><script src="/common.js"></script><script src="/hesabim.js"></script></body></html>
