@@ -12,7 +12,9 @@ const PORT = Number(process.env.PORT || 3000);
 const ROOT = __dirname;
 const PUB = path.join(ROOT, "public");
 const DB_FILE = process.env.DB_FILE || path.join(ROOT, "data", "shop.sqlite3");
-let ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
+const DEMO = process.env.DEMO === "1"; // başkasına göstermek için örnek veriyle çalışan sürüm
+const demoMod = DEMO ? require("./demo") : null;
+let ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || (DEMO ? "demo" : "");
 if (!ADMIN_PASSWORD) {
   ADMIN_PASSWORD = crypto.randomBytes(9).toString("base64url");
   console.log("ADMIN_PASSWORD tanımlı değil; bu oturum için geçici şifre: " + ADMIN_PASSWORD);
@@ -75,6 +77,7 @@ const MIME = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=u
 const SEC = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY",
   "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
   "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()", "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Resource-Policy": "same-origin",
+  ...(DEMO ? { "X-Robots-Tag": "noindex, nofollow" } : {}),
   ...(process.env.SITE_URL && process.env.SITE_URL.startsWith("https://") ? { "Strict-Transport-Security": "max-age=31536000; includeSubDomains" } : {}) };
 
 function send(res, code, body, headers = {}) {
@@ -142,6 +145,7 @@ const ratingMap = () => new Map(db.prepare("SELECT slug, ROUND(AVG(rating),1) a,
 // ---------- ödeme ayarları (havale / IBAN + iyzico kart) ----------
 const gget = (k, d = "") => { const r = db.prepare("SELECT v FROM site_settings WHERE k=?").get(k); return r ? r.v : d; };
 const gset = (k, v) => db.prepare("INSERT INTO site_settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").run(k, String(v));
+if (DEMO) demoMod.seed(db, gset);
 function ibanOk(iban) { // TR IBAN: 26 hane + mod 97
   if (!/^TR\d{24}$/.test(iban)) return false;
   const r = (iban.slice(4) + iban.slice(0, 4)).replace(/[A-Z]/g, c => c.charCodeAt(0) - 55);
@@ -183,6 +187,7 @@ const ICON_V = () => { try { return Math.floor(fs.statSync(path.join(PUB, "icons
 function renderHtml(html) {
   const part = n => fs.readFileSync(path.join(ROOT, "partials", n + ".html"), "utf8");
   const link = flag("show_credits") ? '<a href="/gorsel-kaynaklari">Görsel kaynakları</a>' : "";
+  if (DEMO) html = html.replace("<body>", () => "<body>" + demoMod.bar);
   return html.replace("<!--@HEAD-->", () => part("head")).replace("<!--@HEADER-->", () => part("header")).replace("<!--@FOOTER-->", () => part("footer"))
     .replace("<!--@CREDITS-->", () => link).replaceAll("{{SITE}}", SITE_URL)
     .replaceAll('"/icons.svg#', () => '"/icons.svg?v=' + ICON_V() + "#")
@@ -677,6 +682,7 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://x");
     if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/") || url.pathname === "/odeme/donus") return await api(req, res, url);
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "Yöntem yok");
+    if (url.pathname === "/robots.txt" && DEMO) return send(res, 200, "User-agent: *\nDisallow: /\n", { "Content-Type": "text/plain; charset=utf-8" });
     if (url.pathname === "/robots.txt") return send(res, 200, `User-agent: *\nDisallow: /yonetim\nDisallow: /api/\nDisallow: /auth/\nDisallow: /sepet\nDisallow: /hesabim\nDisallow: /odeme/\nSitemap: ${SITE_URL}/sitemap.xml\n`, { "Content-Type": "text/plain; charset=utf-8" });
     if (url.pathname === "/sitemap.xml") {
       const urls = ["/", "/kurumsal", "/siparis", "/giris", ...db.prepare("SELECT slug FROM products WHERE active=1 ORDER BY rowid").all().map(r => "/urun/" + encodeURIComponent(r.slug))];

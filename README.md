@@ -15,6 +15,13 @@ ADMIN_PASSWORD='güçlü-bir-şifre' SESSION_SECRET="$(openssl rand -hex 32)" no
   SMTP ayarlı değilse e-posta gönderilmez, yalnızca `mail_log` tablosuna "atlandi" yazılır. Gmail için uygulama şifresi (2 adımlı doğrulama açık) kullanın.
 - Üretimde HTTPS arkasında çalıştırın (nginx/Caddy; `X-Forwarded-Proto: https` iletin).
 
+## Demo sürümü (başkasına göstermek için)
+`DEMO=1` örnek fiyat, stok, sipariş ve yorumlarla açılır; üstte "DEMO" bandı çıkar, arama motorlarına kapalıdır (`noindex`, robots `Disallow: /`), yönetim şifresi `demo`, e-posta ve kart ödemesi çalışmaz.
+- **En kolay (Mac/Linux):** `bash tools/demo.sh` — `cloudflared` kuruluysa (`brew install cloudflared`) ekrana `https://….trycloudflare.com` adresi basar; linki gönderin, betik kapanınca adres de kapanır. Kurulu değilse yalnızca yerel / aynı Wi-Fi adresi verilir.
+- **Kalıcı link (ücretsiz):** repoyu Render.com'a bağlayıp `render.yaml` ile "Blueprint" oluşturun (Dockerfile hazır). Ücretsiz planda boşta uyur, ilk açılış ~30 sn sürer.
+- Demo verisini sıfırlamak için süreci yeniden başlatmak yeterli (`tools/demo.sh` veritabanını her seferinde siler).
+- Test için hazır sipariş: takip kodu `ET-DE00000001`, e-posta `demo@example.com` (teslim edilmiş → yorum yazma formu görünür).
+
 ## Özellikler
 - Katalog: grup/tür filtresi, arama, ürün sayfası, sepet (tarayıcıda saklanır).
 - Sipariş: sunucuda fiyat/stok doğrulama, stok düşme, takip kodu `ET-XXXXXXXXXX`, `/siparis` sayfasından takip.

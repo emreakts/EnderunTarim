@@ -1,0 +1,13 @@
+# Render.com (ücretsiz plan) — repoyu bağlayın, "New > Blueprint" ile bu dosyayı seçin.
+# Ücretsiz planda disk kalıcı değildir: demo her uyanışta örnek verilerle yeniden kurulur (istenen davranış).
+services:
+  - type: web
+    name: enderun-tohum-demo
+    runtime: docker
+    plan: free
+    healthCheckPath: /robots.txt
+    envVars:
+      - key: DEMO
+        value: "1"
+      - key: TRUST_PROXY
+        value: "1"
