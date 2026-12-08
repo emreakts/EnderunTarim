@@ -288,3 +288,14 @@ html.leaving main,html.leaving .footer,html.leaving .cta-band{opacity:0;transfor
 /* demo bandı */
 .demo-bar{background:#2b2418;color:#fff4d6;font-size:13px;line-height:1.5;padding:8px 14px;text-align:center}.demo-bar a{color:#ffd978;text-decoration:underline}.demo-bar b{background:#ffd978;color:#2b2418;border-radius:4px;padding:0 5px}
 @media(max-width:700px){.demo-bar{font-size:12px;padding:6px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.demo-bar .demo-more{display:none}.demo-bar::after{content:" · örnek veri, gerçek sipariş değil";opacity:.85}}
+
+/* mobil dokunma alanları ve okunabilirlik */
+@media(max-width:700px){
+.topbar a{padding:11px 8px}.topbar-r{gap:4px}.topbar-in{min-height:44px}
+.fav{width:44px;height:44px}.qty button{min-width:44px;min-height:44px}
+.crumb a{display:inline-block;padding:10px 2px}
+.mini,.ot-right .mini,.cardbottom .mini{min-height:44px;padding-left:14px;padding-right:14px}
+.foot-brand+div a,.footer a{min-height:32px}
+.cardbody small,.hint,.pc small,.field small,label small,.optional{font-size:12.5px}
+.demo-bar{font-size:12px}
+}

@@ -24,7 +24,7 @@
     let sub = 0, quote = false;
     for (const i of c) {
       const p = by.get(i.slug); const row = E.el("div", "line-item");
-      const im = document.createElement("img"); im.src = E.img(p); im.alt = "";
+      const im = document.createElement("img"); im.src = E.thumb(p); im.alt = "";
       const mid = E.el("div"); const a = E.el("a", "", p.title); a.href = "/urun/" + p.slug; a.style.fontWeight = "600";
       mid.append(a, E.el("small", "", E.money(p.price) + (p.price != null ? " / " + p.unit : "")));
       const rm = E.el("button", "rm", "Kaldır"); rm.type = "button"; rm.onclick = () => { E.save(E.cart().filter(x => x.slug !== i.slug)); render(); };

@@ -56,7 +56,7 @@
       box.append(pb);
     }
     const list = E.el("ul", "ot-items"); box.append(E.el("h3", "", "Ürünler"), list);
-    const photos = {}; try { for (const p of (await E.products()).products) photos[p.slug] = E.img(p); } catch {}
+    const photos = {}; try { for (const p of (await E.products()).products) photos[p.slug] = E.thumb(p); } catch {}
     for (const i of o.items) {
       const li = E.el("li"); if (photos[i.slug]) { const im = document.createElement("img"); im.src = photos[i.slug]; im.alt = ""; im.loading = "lazy"; li.append(im); }
       const n = E.el("div"); n.append(E.el("strong", "", i.title), E.el("small", "", i.qty + " " + i.unit + (i.price == null ? "" : " × " + E.fmt.format(i.price))));

@@ -6,6 +6,7 @@
     fmt,
     money: n => (n == null ? "Fiyat için teklif" : fmt.format(n)),
     el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; },
+    thumb: p => E.img(p).replace(/^\/images\/((?:f\/)?[^/]+\.webp)$/, "/images/t/$1"),
     img: p => p.photo || "/images/" + (p.group === "Fide" ? "fide" : "tohum") + ".webp",
     cart() { try { const c = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(c) ? c.filter(i => i && typeof i.slug === "string" && Number.isSafeInteger(i.qty) && i.qty > 0) : []; } catch { return []; } },
     save(c) { try { localStorage.setItem(KEY, JSON.stringify(c)); } catch {} E.badge(); },
@@ -45,7 +46,7 @@
   E.card = p => {
     const art = E.el("article", "product");
     const a = E.el("a", "cardimg"); a.href = "/urun/" + encodeURIComponent(p.slug);
-    const im = document.createElement("img"); im.loading = "lazy"; im.src = E.img(p); im.alt = p.family + " için temsili görsel";
+    const im = document.createElement("img"); im.loading = "lazy"; im.decoding = "async"; im.src = E.thumb(p); im.alt = p.family + " için temsili görsel";
     const tp = E.el("span", "type"); tp.append(E.icon(p.group === "Fide" ? "sprout" : "seed"), document.createTextNode(p.group));
     a.append(im, tp); art.append(E.favBtn(p));
     const body = E.el("div", "cardbody");
