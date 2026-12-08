@@ -9,7 +9,7 @@ function seed(db, gset) {
   db.exec("BEGIN");
   prods.forEach((p, i) => {
     const fide = /fide/i.test(p.grp), base = fide ? 8 : 25;
-    upd.run(base + (h(p.family) % 12) * (fide ? 1.5 : 5), i % 23 === 0 ? 0 : i % 7 === 0 ? 6 : 20 + (h(p.slug) % 180), p.slug);
+    upd.run(base + (h(p.family) % 12) * (fide ? 1.5 : 5), i % 23 === 5 ? 0 : i % 7 === 0 ? 6 : 20 + (h(p.slug) % 180), p.slug);
   });
   gset("bank_accounts", JSON.stringify([{ bank: "Örnek Banka", holder: "Enderun Tohum (DEMO)", iban: "TR330006100519786457841326", note: "Demo hesap — gerçek ödeme yapmayın" }]));
   const mk = (code, status, days, name, email, city, district, pay, picks) => {
