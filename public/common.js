@@ -58,6 +58,7 @@
       if (u.origin !== location.origin) return;
       if (u.pathname === location.pathname && u.search === location.search) {
         if (!u.hash) return;
+        if (u.hash === "#top") { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
         const t = document.getElementById(decodeURIComponent(u.hash.slice(1)));
         if (t) { e.preventDefault(); t.scrollIntoView({ behavior: "smooth", block: "start" }); history.pushState(null, "", u.hash); t.classList.add("hl"); setTimeout(() => t.classList.remove("hl"), 1400); dispatchEvent(new Event("hashchange")); }
         return;
