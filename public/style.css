@@ -287,3 +287,4 @@ html.leaving main,html.leaving .footer,html.leaving .cta-band{opacity:0;transfor
 
 /* demo bandı */
 .demo-bar{background:#2b2418;color:#fff4d6;font-size:13px;line-height:1.5;padding:8px 14px;text-align:center}.demo-bar a{color:#ffd978;text-decoration:underline}.demo-bar b{background:#ffd978;color:#2b2418;border-radius:4px;padding:0 5px}
+@media(max-width:700px){.demo-bar{font-size:12px;padding:6px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.demo-bar .demo-more{display:none}.demo-bar::after{content:" · örnek veri, gerçek sipariş değil";opacity:.85}}

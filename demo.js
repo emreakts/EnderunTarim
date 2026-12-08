@@ -33,5 +33,5 @@ function seed(db, gset) {
   gset("demo_seeded", "1");
   console.log("DEMO: örnek fiyat, stok, sipariş ve yorumlar yüklendi (takip kodu ET-DE00000001, e-posta demo@example.com).");
 }
-const bar = '<div class="demo-bar" role="note"><strong>DEMO SÜRÜMÜ</strong> · Örnek verilerle çalışır, siparişler gerçek değildir. Yönetim paneli: <a href="/yonetim">/yonetim</a> (şifre: <b>demo</b>) · Takip denemesi: <a href="/siparis?kod=ET-DE00000001">ET-DE00000001</a> / demo@example.com</div>';
+const bar = '<div class="demo-bar" role="note"><strong>DEMO SÜRÜMÜ</strong><span class="demo-more"> · Örnek verilerle çalışır, siparişler gerçek değildir. Yönetim: <a href="/yonetim">/yonetim</a> (şifre: <b>demo</b>) · Takip denemesi: <a href="/siparis?kod=ET-DE00000001">ET-DE00000001</a> / demo@example.com</span></div>';
 module.exports = { seed, bar };
