@@ -310,3 +310,4 @@ html.leaving main,html.leaving .footer,html.leaving .cta-band{opacity:0;transfor
 @media(max-width:520px){.stepper{flex-wrap:nowrap;gap:4px;justify-content:space-between}.stepper li{gap:6px;font-size:13px;white-space:nowrap}.stepper li::before{width:24px;height:24px}.stepper li:not(:last-child)::after{width:14px;margin-left:0}}
 @media(max-width:360px){.stepper li{font-size:12px}.stepper li:not(:last-child)::after{display:none}}
 @media(max-width:360px){.stepper{flex-wrap:wrap;justify-content:flex-start;gap:6px 12px}}
+@media(max-width:520px){.stepper li{font-size:12.5px;gap:5px}.stepper li:not(:last-child)::after{width:8px}.stepper li::before{width:22px;height:22px;font-size:12px}}
