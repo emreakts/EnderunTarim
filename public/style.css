@@ -173,5 +173,18 @@ html.leaving main,html.leaving .footer,html.leaving .cta-band{opacity:0;transfor
 
 .auth{max-width:460px;margin:26px auto}.tabs{display:flex;gap:6px;background:var(--soft);border-radius:12px;padding:4px;margin:6px 0 18px}
 .tabs button{flex:1;border:0;background:none;padding:10px;border-radius:9px;font:inherit;font-weight:600;color:var(--muted);cursor:pointer;transition:background .2s,color .2s}.tabs .on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.1)}
-.social{display:grid;gap:10px;margin-bottom:6px}.social .btn{justify-content:center}.or{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;margin-top:6px}.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.auth .social{display:grid;gap:10px;margin-bottom:6px}.auth .social .btn{justify-content:center}.or{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;margin-top:6px}.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
 .small{font-size:13px}.stack{display:grid;gap:22px}
+
+/* footer cilası */
+.foot-main{grid-template-columns:1.5fr 1fr 1.2fr;gap:56px;padding-bottom:8px}
+.foot-brand p{font-size:15.5px;line-height:1.65;max-width:38ch}
+.foot-brand .social{display:flex;flex-direction:row;flex-wrap:wrap;gap:10px}
+.foot-brand .soc{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;font-size:20px;transition:transform .2s,box-shadow .2s,background .2s}
+.foot-brand .soc:hover{transform:translateY(-3px);box-shadow:0 8px 18px rgba(0,0,0,.3)}
+.foot-col>a:not(.fc){font-size:15.5px}
+.foot-col .fc{padding:8px 12px}.foot-col .fc>span:last-child{font-size:16px;line-height:1.35}.foot-col .fc small{display:block;font-size:12px;opacity:.7;margin-bottom:1px}
+.foot-bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:14px 24px;margin-top:44px;padding-right:84px}
+.foot-copy{justify-self:start}.foot-pay{justify-self:center;flex-wrap:nowrap}.foot-pay span{white-space:nowrap}.foot-links{justify-self:end;flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:960px){.foot-main{grid-template-columns:1fr 1fr;gap:34px}.foot-bar{grid-template-columns:1fr;justify-items:center;text-align:center;padding-right:0;padding-bottom:84px}.foot-copy,.foot-pay,.foot-links{justify-self:center}}
+@media(max-width:640px){.foot-main{grid-template-columns:1fr}.foot-pay{flex-wrap:wrap;justify-content:center}}
