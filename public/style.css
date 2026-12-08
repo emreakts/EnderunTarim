@@ -299,3 +299,14 @@ html.leaving main,html.leaving .footer,html.leaving .cta-band{opacity:0;transfor
 .cardbody small,.hint,.pc small,.field small,label small,.optional{font-size:12.5px}
 .demo-bar{font-size:12px}
 }
+
+/* bildirim (toast): orantılı, ortalı, WhatsApp düğmesinin üstünde */
+.toast{left:0;right:0;margin-inline:auto;transform:none;width:max-content;max-width:min(440px,calc(100vw - 32px));bottom:calc(22px + env(safe-area-inset-bottom,0px));padding:12px 16px;font-size:15px;line-height:1.4;gap:10px 16px;flex-wrap:wrap;justify-content:space-between;animation:toastin .22s ease-out}
+.toast span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}.toast a{flex:0 0 auto;white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
+@keyframes toastin{from{opacity:0;translate:0 10px}to{opacity:1;translate:0 0}}
+@media(max-width:700px){.toast{bottom:calc(78px + env(safe-area-inset-bottom,0px));max-width:calc(100vw - 28px);font-size:14.5px;border-radius:16px;flex-wrap:nowrap;align-items:center}.toast a{padding:8px 0}}
+@media(prefers-reduced-motion:reduce){.toast{animation:none}}
+.wa-float{bottom:calc(18px + env(safe-area-inset-bottom,0px))}
+@media(max-width:520px){.stepper{flex-wrap:nowrap;gap:4px;justify-content:space-between}.stepper li{gap:6px;font-size:13px;white-space:nowrap}.stepper li::before{width:24px;height:24px}.stepper li:not(:last-child)::after{width:14px;margin-left:0}}
+@media(max-width:360px){.stepper li{font-size:12px}.stepper li:not(:last-child)::after{display:none}}
+@media(max-width:360px){.stepper{flex-wrap:wrap;justify-content:flex-start;gap:6px 12px}}
