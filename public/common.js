@@ -29,7 +29,8 @@
     unitLabel: p => p.group === "Fide" ? "adet" : "paket",
     stockText(p) { return p.stock === 0 ? "Stokta yok" : p.stock != null && p.stock <= 20 ? "Son " + p.stock + " " + p.unit : ""; },
   };
-  E.icon = n => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("class", "ic"); const u = document.createElementNS("http://www.w3.org/2000/svg", "use"); u.setAttribute("href", "/icons.svg#" + n); s.append(u); return s; };
+  E.sprite = () => { const u = document.querySelector('use[href*="icons.svg?v="]'); return u ? u.getAttribute("href").split("#")[0] : "/icons.svg"; };
+  E.icon = n => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("class", "ic"); const u = document.createElementNS("http://www.w3.org/2000/svg", "use"); u.setAttribute("href", E.sprite() + "#" + n); s.append(u); return s; };
   E.card = p => {
     const art = E.el("article", "product");
     const a = E.el("a", "cardimg"); a.href = "/urun/" + encodeURIComponent(p.slug);
@@ -70,7 +71,7 @@
     const y = document.getElementById("yr"); if (y) y.textContent = String(new Date().getFullYear());
     const btn = document.getElementById("menu-btn"), hd = document.getElementById("top");
     if (btn && hd) {
-      const set = o => { hd.classList.toggle("open", o); btn.setAttribute("aria-expanded", String(o)); btn.setAttribute("aria-label", o ? "Menüyü kapat" : "Menüyü aç"); btn.querySelector("use").setAttribute("href", "/icons.svg#" + (o ? "close" : "menu")); };
+      const set = o => { hd.classList.toggle("open", o); btn.setAttribute("aria-expanded", String(o)); btn.setAttribute("aria-label", o ? "Menüyü kapat" : "Menüyü aç"); btn.querySelector("use").setAttribute("href", E.sprite() + "#" + (o ? "close" : "menu")); };
       btn.onclick = () => set(!hd.classList.contains("open"));
       hd.querySelectorAll(".navlinks a").forEach(a => a.addEventListener("click", () => set(false)));
       document.addEventListener("keydown", e => { if (e.key === "Escape") set(false); });

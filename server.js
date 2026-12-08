@@ -138,11 +138,13 @@ function flag(k) { const r = db.prepare("SELECT v FROM site_settings WHERE k=?")
 function setFlag(k, on) { db.prepare("INSERT INTO site_settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").run(k, on ? "1" : "0"); }
 let credits = [];
 try { credits = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "gorsel-lisanslari.json"), "utf8")); } catch {}
+const ICON_V = () => { try { return Math.floor(fs.statSync(path.join(PUB, "icons.svg")).mtimeMs).toString(36); } catch { return "0"; } };
 function renderHtml(html) {
   const part = n => fs.readFileSync(path.join(ROOT, "partials", n + ".html"), "utf8");
   const link = flag("show_credits") ? '<a href="/gorsel-kaynaklari">Görsel kaynakları</a>' : "";
   return html.replace("<!--@HEAD-->", () => part("head")).replace("<!--@HEADER-->", () => part("header")).replace("<!--@FOOTER-->", () => part("footer"))
     .replace("<!--@CREDITS-->", () => link).replaceAll("{{SITE}}", SITE_URL)
+    .replaceAll('"/icons.svg#', () => '"/icons.svg?v=' + ICON_V() + "#")
     .replace(/(src|href)="(\/[^"?]+\.(?:js|css))"/g, (m, a, f) => { // eski önbelleği kırmak için dosya sürümü
       try { return `${a}="${f}?v=${Math.floor(fs.statSync(path.join(PUB, f)).mtimeMs).toString(36)}"`; } catch { return m; }
     });

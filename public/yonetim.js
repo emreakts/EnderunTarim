@@ -8,7 +8,7 @@
     const r = await fetch(url, { method: method || "GET", headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
     const d = await r.json().catch(() => ({}));
     if (r.status === 401) { $("app").hidden = true; $("loginbox").hidden = false; throw new Error(d.error || "Giriş gerekli"); }
-    if (!r.ok) { alert(d.error || "Hata"); throw new Error(d.error); }
+    if (!r.ok) { E.toast(d.error || "Hata oluştu", null); throw new Error(d.error); }
     return d;
   }
   const cell = (tag, ...kids) => { const c = document.createElement(tag); c.append(...kids); return c; };
@@ -33,9 +33,10 @@
   async function loadDash() {
     const s = await call("/api/admin/stats");
     $("n-new").hidden = !s.new_orders; $("n-new").textContent = s.new_orders;
-    const K = [["Bugünkü sipariş", s.today], ["Yeni (işlem bekliyor)", s.new_orders, s.new_orders ? "warn" : ""], ["Teklif bekleyen", s.quote, s.quote ? "warn" : ""], ["Toplam sipariş", s.orders_total],
-      ["Ciro (fiyatlı, iptalsiz)", E.fmt.format(s.revenue)], ["Kayıtlı kullanıcı", s.users], ["Aktif ürün", s.products.active + " / " + s.products.total], ["Fiyatsız ürün", s.products.no_price], ["Stoğu biten", s.products.out, s.products.out ? "warn" : ""]];
-    $("kpis").replaceChildren(...K.map(([l, v, c]) => { const d = el("div", "kpi " + (c || "")); d.append(el("span", "", l), el("strong", "", String(v))); return d; }));
+    const go = (t, f) => () => { if (f) { $("ofilter").value = f.o || $("ofilter").value; $("pfilter").value = f.p || ""; } tab(t); };
+    const K = [["Bugünkü sipariş", s.today, "", go("orders", { o: "" })], ["Yeni (işlem bekliyor)", s.new_orders, s.new_orders ? "warn" : "", go("orders", { o: "yeni" })], ["Teklif bekleyen", s.quote, s.quote ? "warn" : "", go("orders", { o: "" })], ["Toplam sipariş", s.orders_total, "", go("orders", { o: "" })],
+      ["Ciro (fiyatlı, iptalsiz)", E.fmt.format(s.revenue)], ["Kayıtlı kullanıcı", s.users, "", go("users")], ["Aktif ürün", s.products.active + " / " + s.products.total, "", go("products", { p: "" })], ["Fiyatsız ürün", s.products.no_price, "", go("products", { p: "noprice" })], ["Stoğu biten", s.products.out, s.products.out ? "warn" : "", go("products", { p: "out" })]];
+    $("kpis").replaceChildren(...K.map(([l, v, c, f]) => { const d = el(f ? "button" : "div", "kpi " + (c || "") + (f ? " click" : "")); if (f) { d.type = "button"; d.onclick = f; } d.append(el("span", "", l), el("strong", "", String(v))); return d; }));
     const max = Math.max(1, ...s.days.map(d => d.orders));
     $("chart").replaceChildren(...s.days.map(d => { const c = el("div"); const i = document.createElement("i"); i.style.height = Math.round(d.orders / max * 120) + "px"; i.title = d.date + ": " + d.orders + " sipariş, " + E.fmt.format(d.total);
       c.append(el("b", "", String(d.orders)), i, el("span", "", d.date.slice(5).split("-").reverse().join("."))); return c; }));
@@ -65,21 +66,25 @@
       box.append(el("div", "", (o.payment === "havale" ? "Havale" : "Kapıda") + " · " + (o.needs_quote ? "TEKLİF GEREKLİ" : E.fmt.format(o.total))));
       const row = el("div", "tools"); const sel = document.createElement("select");
       for (const s of Object.keys(LABEL)) { const op = document.createElement("option"); op.value = s; op.textContent = LABEL[s]; if (s === o.status) op.selected = true; sel.append(op); }
-      sel.onchange = async () => { if (sel.value === "iptal" && !confirm("Sipariş iptal edilip stok iade edilsin mi?")) { sel.value = o.status; return; } await call("/api/admin/orders/" + o.id, "PATCH", { status: sel.value }); loadOrders(); };
-      const note = document.createElement("input"); note.placeholder = "İç not"; note.value = o.admin_note || ""; note.onchange = () => call("/api/admin/orders/" + o.id, "PATCH", { admin_note: note.value });
-      row.append(sel, note); box.append(row); $("olist").append(box);
+      sel.onchange = async () => { if (sel.value === "iptal" && !confirm("Sipariş iptal edilip stok iade edilsin mi?")) { sel.value = o.status; return; } await call("/api/admin/orders/" + o.id, "PATCH", { status: sel.value }); E.toast(o.code + ": " + LABEL[sel.value]); loadOrders(); };
+      const note = document.createElement("input"); note.placeholder = "İç not"; note.value = o.admin_note || ""; note.onchange = () => call("/api/admin/orders/" + o.id, "PATCH", { admin_note: note.value }).then(() => E.toast("Not kaydedildi"));
+      const flow = ["yeni", "onaylandi", "hazirlaniyor", "kargoda", "teslim"], nx = flow[flow.indexOf(o.status) + 1];
+      if (nx) { const nb = el("button", "btn pine sm", "→ " + LABEL[nx]); nb.onclick = async () => { await call("/api/admin/orders/" + o.id, "PATCH", { status: nx }); E.toast(o.code + ": " + LABEL[nx]); loadOrders(); }; row.append(nb); }
+      const wa = el("a", "btn line sm", "WhatsApp"); wa.href = "https://wa.me/" + String(o.phone).replace(/\D/g, "").replace(/^0/, "90"); wa.target = "_blank"; wa.rel = "noopener";
+      const ph = el("a", "btn line sm", "Ara"); ph.href = "tel:" + o.phone;
+      row.append(sel, note, wa, ph); box.append(row); $("olist").append(box);
     }
   }
   $("ofilter").onchange = loadOrders; $("osearch").oninput = () => renderOrders();
 
   // ---- ürün ve stok ----
-  let prods = [], LOW = 10;
-  const patch = (p, b) => call("/api/admin/products/" + p.slug, "PATCH", b).then(r => Object.assign(p, r));
+  let prods = [], LOW = 10, LIMIT = 100;
+  const patch = (p, b) => call("/api/admin/products/" + p.slug, "PATCH", b).then(r => { Object.assign(p, r); E.toast("Kaydedildi: " + p.title); return r; });
   function renderProducts() {
     const t = tr($("psearch").value), f = $("pfilter").value; $("plist").replaceChildren();
     const list = prods.filter(p => tr(p.title + " " + p.family).includes(t) && (!f || (f === "low" ? p.stock !== null && p.stock <= LOW : f === "out" ? p.stock === 0 : f === "noprice" ? p.price === null : !p.active)));
-    $("pcount").textContent = list.length + " ürün" + (list.length > 200 ? " (ilk 200 gösteriliyor)" : "");
-    const rows = list.slice(0, 200).map(p => {
+    $("pcount").textContent = list.length + " ürün";
+    const rows = list.slice(0, LIMIT).map(p => {
       const tr_ = document.createElement("tr"); if (!p.active) tr_.className = "off";
       const ti = document.createElement("input"); ti.type = "text"; ti.value = p.title; ti.onchange = () => patch(p, { title: ti.value }).catch(() => { ti.value = p.title; });
       const pi = document.createElement("input"); pi.type = "number"; pi.min = 0; pi.step = "0.01"; pi.value = p.price ?? ""; pi.placeholder = "teklif"; pi.onchange = () => patch(p, { price: pi.value });
@@ -87,7 +92,7 @@
       const adj = async d => { const r = await call("/api/admin/products/" + p.slug + "/stock", "POST", { delta: d }); Object.assign(p, r); renderProducts(); };
       const bm = el("button", "", "−"), bp = el("button", "", "+"), bn = el("button", "", "Stok ekle…");
       bm.onclick = () => adj(-1); bp.onclick = () => adj(1);
-      bn.onclick = () => { const v = prompt(p.title + " — eklenecek miktar (çıkarmak için eksi yazın):"); if (v === null) return; const n = Number(v); if (Number.isInteger(n) && n !== 0) adj(n); else alert("Tam sayı girin."); };
+      bn.onclick = () => { const v = prompt(p.title + " — eklenecek miktar (çıkarmak için eksi yazın):"); if (v === null) return; const n = Number(v); if (Number.isInteger(n) && n !== 0) adj(n); else E.toast("Tam sayı girin."); };
       const si = document.createElement("input"); si.type = "number"; si.min = 0; si.step = "1"; si.placeholder = "sınırsız"; si.value = p.stock ?? ""; si.title = "Stoğu doğrudan ayarla (boş = sınırsız)"; si.onchange = () => patch(p, { stock: si.value }).then(renderProducts);
       sk.append(bm, sv, bp, bn);
       const ai = document.createElement("input"); ai.type = "checkbox"; ai.checked = !!p.active; ai.style.width = "auto"; ai.onchange = () => patch(p, { active: ai.checked }).then(renderProducts);
@@ -97,6 +102,7 @@
       return tr_;
     });
     $("plist").append(table(["Ürün", "Tür", "Fiyat (TL)", "Stok", "Stoğu ayarla", "Aktif", ""], rows));
+    if (list.length > LIMIT) { const mb = el("button", "btn line more", "Daha fazla göster (" + (list.length - LIMIT) + " ürün daha)"); mb.onclick = () => { LIMIT += 100; renderProducts(); }; $("plist").append(mb); }
   }
   async function loadProducts() {
     prods = (await call("/api/admin/products")).products; LOW = (await call("/api/admin/stats")).low_limit;
@@ -105,17 +111,17 @@
     $("famlist").replaceChildren(...fams.map(f => { const o = document.createElement("option"); o.value = f; return o; }));
     renderProducts();
   }
-  $("psearch").oninput = renderProducts; $("pfilter").onchange = renderProducts;
+  $("psearch").oninput = () => { LIMIT = 100; renderProducts(); }; $("pfilter").onchange = () => { LIMIT = 100; renderProducts(); };
   $("addf").onsubmit = async e => {
     e.preventDefault(); const b = Object.fromEntries(new FormData(e.target));
     const p = await call("/api/admin/products", "POST", b); e.target.reset(); e.target.unit.value = "adet"; $("addbox").open = false;
     $("psearch").value = p.title; $("pfilter").value = ""; await loadProducts(); E.toast("Ürün eklendi: " + p.title);
   };
   $("bgo").onclick = async () => {
-    if (!$("bgroup").value && !$("bfamily").value) return alert("Grup veya tür seçin.");
+    if (!$("bgroup").value && !$("bfamily").value) return E.toast("Grup veya tür seçin.");
     if (!confirm("Seçili ürünlerin fiyatı değiştirilsin mi?")) return;
     const r = await call("/api/admin/bulk-price", "POST", { group: $("bgroup").value, family: $("bfamily").value, price: $("bprice").value });
-    alert(r.changed + " ürün güncellendi."); loadProducts();
+    E.toast(r.changed + " ürün güncellendi."); loadProducts();
   };
 
   // ---- kullanıcılar ----
@@ -141,6 +147,8 @@
     $("set-credits").checked = d.show_credits; $("set-msg").textContent = d.show_credits ? "Açıldı: bağlantı ve sayfa yayında." : "Kapatıldı: bağlantı ve sayfa yayından kalktı."; $("set-msg").hidden = false;
   };
 
+  $("refresh").onclick = () => { const t = document.querySelector("#nav .on").dataset.tab; loaders[t](); E.toast("Yenilendi"); };
+  setInterval(() => { if (!$("app").hidden && !document.hidden && document.querySelector("#nav .on").dataset.tab === "dash") loadDash().catch(() => {}); }, 60000);
   function start() { $("loginbox").hidden = true; $("app").hidden = false; const h = location.hash.slice(1); tab(loaders[h] ? h : "dash"); }
   fetch("/api/admin/stats").then(r => { if (r.ok) start(); });
 })();
