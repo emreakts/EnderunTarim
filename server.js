@@ -24,6 +24,7 @@ const PAYMENTS = ["havale", "kapida"];
 const SITE_URL = (process.env.SITE_URL || "http://localhost:" + PORT).replace(/\/+$/, "");
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "enderuntarim@gmail.com";
 const CONTACT = "Sorularınız için: +90 530 775 71 54 · enderuntarim@gmail.com · Instagram: @enderuntohum";
+const LOW_STOCK = Number(process.env.LOW_STOCK || 10); // bu değer ve altı "azalan stok"
 const BANK_INFO = process.env.BANK_INFO || ""; // örn: "Enderun Tarım — TR00 0000 ... (Banka)"
 
 // ---------- veritabanı ----------
@@ -355,6 +356,53 @@ async function api(req, res, url) {
     }
     if (p === "/api/admin/mail" && m === "GET")
       return json(res, 200, { enabled: mailer.enabled(), log: db.prepare("SELECT ts,to_addr,subject,status,error FROM mail_log ORDER BY id DESC LIMIT 100").all() });
+    if (p === "/api/admin/stats" && m === "GET") {
+      const day = new Date(); day.setHours(0, 0, 0, 0); const d0 = day.getTime(), one = db.prepare.bind(db);
+      const live = "status!='iptal'";
+      const cnt = (w, ...a) => Number(one(`SELECT COUNT(*) c FROM orders WHERE ${w}`).get(...a).c);
+      const days = [];
+      for (let i = 6; i >= 0; i--) {
+        const a = d0 - i * 864e5, r = one(`SELECT COUNT(*) c, COALESCE(SUM(total),0) t FROM orders WHERE ${live} AND created>=? AND created<?`).get(a, a + 864e5);
+        days.push({ date: new Date(a).toISOString().slice(0, 10), orders: Number(r.c), total: money(Number(r.t)) });
+      }
+      const rev = one(`SELECT COALESCE(SUM(total),0) t FROM orders WHERE ${live} AND needs_quote=0`).get().t;
+      const by = {}; for (const r of one("SELECT status, COUNT(*) c FROM orders GROUP BY status").all()) by[r.status] = Number(r.c);
+      const low = one("SELECT slug,title,stock FROM products WHERE active=1 AND stock IS NOT NULL AND stock<=? ORDER BY stock,title LIMIT 50").all(LOW_STOCK);
+      const top = one(`SELECT i.title, SUM(i.qty) q FROM order_items i JOIN orders o ON o.id=i.order_id WHERE o.status!='iptal' GROUP BY i.slug ORDER BY q DESC LIMIT 8`).all();
+      const pc = one("SELECT COUNT(*) n, SUM(active) a, SUM(price IS NULL) np, SUM(stock IS NOT NULL AND stock=0) oos FROM products").get();
+      return json(res, 200, { today: cnt("created>=?", d0), new_orders: cnt("status='yeni'"), quote: cnt("needs_quote=1 AND status NOT IN ('iptal','teslim')"),
+        orders_total: cnt("1=1"), revenue: money(Number(rev)), by_status: by, days, low, low_limit: LOW_STOCK, top,
+        users: Number(one("SELECT COUNT(*) c FROM users").get().c), products: { total: Number(pc.n), active: Number(pc.a || 0), no_price: Number(pc.np || 0), out: Number(pc.oos || 0) }, mail: mailer.enabled() });
+    }
+    if (p === "/api/admin/users" && m === "GET") {
+      const rows = db.prepare(`SELECT u.id,u.created,u.email,u.name,u.phone,u.city,u.pw IS NOT NULL pw,u.google_sub IS NOT NULL g,u.apple_sub IS NOT NULL a,
+        (SELECT COUNT(*) FROM orders o WHERE o.user_id=u.id) n FROM users u ORDER BY u.id DESC LIMIT 1000`).all();
+      return json(res, 200, { users: rows.map(r => ({ id: r.id, created: r.created, email: r.email, name: r.name, phone: r.phone, city: r.city, orders: Number(r.n), via: [r.pw && "şifre", r.g && "Google", r.a && "Apple"].filter(Boolean) })) });
+    }
+    if (p === "/api/admin/products" && m === "POST") {
+      const b = await readBody(req, 3000); const title = clean(b.title, 120), family = clean(b.family, 40), unit = clean(b.unit, 20) || "adet";
+      const grp = b.group === "Fide" ? "Fide" : b.group === "Tohum" ? "Tohum" : null;
+      if (title.length < 3 || !family || !grp) return json(res, 400, { error: "Ürün adı, tür ve grup (Tohum/Fide) gerekli." });
+      const num = (v, int) => v === null || v === undefined || v === "" ? null : (Number.isFinite(Number(v)) && Number(v) >= 0 && (!int || Number.isInteger(Number(v))) ? Number(v) : undefined);
+      const price = num(b.price), stock = num(b.stock, true); if (price === undefined || stock === undefined) return json(res, 400, { error: "Fiyat veya stok geçersiz." });
+      let base = fold(title).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "urun", slug = base, n = 2;
+      while (db.prepare("SELECT 1 FROM products WHERE slug=?").get(slug)) slug = base + "-" + n++;
+      db.prepare("INSERT INTO products(slug,title,grp,family,unit,img,price,stock,pack,active) VALUES(?,?,?,?,?,?,?,?,?,1)").run(slug, title, grp, family, unit, grp === "Fide" ? "fide" : "tohum", price, stock, clean(b.pack, 120));
+      return json(res, 201, productRow(db.prepare("SELECT * FROM products WHERE slug=?").get(slug)));
+    }
+    if ((mm = /^\/api\/admin\/products\/([a-z0-9-]+)\/stock$/.exec(p)) && m === "POST") { // stok ekle / çıkar
+      const b = await readBody(req, 500), d = Number(b.delta), sl = mm[1];
+      const pr = db.prepare("SELECT * FROM products WHERE slug=?").get(sl);
+      if (!pr) return json(res, 404, { error: "Ürün yok." });
+      if (!Number.isInteger(d) || d === 0 || Math.abs(d) > 1_000_000) return json(res, 400, { error: "Miktar tam sayı olmalı." });
+      const next = (pr.stock === null ? 0 : pr.stock) + d; if (next < 0) return json(res, 400, { error: "Stok sıfırın altına inemez." });
+      db.prepare("UPDATE products SET stock=? WHERE slug=?").run(next, sl);
+      return json(res, 200, productRow(db.prepare("SELECT * FROM products WHERE slug=?").get(sl)));
+    }
+    if ((mm = /^\/api\/admin\/products\/([a-z0-9-]+)$/.exec(p)) && m === "DELETE") {
+      const r = db.prepare("DELETE FROM products WHERE slug=?").run(mm[1]);
+      return r.changes ? json(res, 200, { ok: true }) : json(res, 404, { error: "Ürün yok." });
+    }
     if (p === "/api/admin/products" && m === "GET")
       return json(res, 200, { products: db.prepare("SELECT * FROM products ORDER BY rowid").all().map(productRow) });
     if ((mm = /^\/api\/admin\/products\/([a-z0-9-]+)$/.exec(p)) && m === "PATCH") {
@@ -363,6 +411,8 @@ async function api(req, res, url) {
       const num = (v, int) => v === null || v === "" ? null : (Number.isFinite(Number(v)) && Number(v) >= 0 && (!int || Number.isInteger(Number(v))) ? Number(v) : undefined);
       if (b.price !== undefined) { const v = num(b.price); if (v === undefined) return json(res, 400, { error: "Fiyat geçersiz." }); db.prepare("UPDATE products SET price=? WHERE slug=?").run(v, sl); }
       if (b.stock !== undefined) { const v = num(b.stock, true); if (v === undefined) return json(res, 400, { error: "Stok geçersiz." }); db.prepare("UPDATE products SET stock=? WHERE slug=?").run(v, sl); }
+      for (const [k, col, n] of [["title", "title", 120], ["family", "family", 40], ["unit", "unit", 20]]) if (b[k] !== undefined) { const v = clean(b[k], n); if (!v) return json(res, 400, { error: "Boş olamaz: " + k }); db.prepare(`UPDATE products SET ${col}=? WHERE slug=?`).run(v, sl); }
+      if (b.group === "Tohum" || b.group === "Fide") db.prepare("UPDATE products SET grp=? WHERE slug=?").run(b.group, sl);
       if (b.pack !== undefined) db.prepare("UPDATE products SET pack=? WHERE slug=?").run(clean(b.pack, 120), sl);
       if (b.active !== undefined) db.prepare("UPDATE products SET active=? WHERE slug=?").run(b.active ? 1 : 0, sl);
       return json(res, 200, productRow(db.prepare("SELECT * FROM products WHERE slug=?").get(sl)));

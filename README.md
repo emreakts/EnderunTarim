@@ -37,3 +37,6 @@ Kurumsal/KVKK/mesafeli satış metinleri (`public/kurumsal.html`), e-posta bildi
   - `APPLE_CLIENT_ID` — Apple Developer → Services ID. Return URL: `SITE_URL/auth/apple/callback` (https ve alan adı gerekir; Apple localhost kabul etmez)
   - `SITE_URL` — sitenin tam adresi (örn. `https://enderuntohum.com`)
 - Akış: sağlayıcıya yönlendirme → imzalı `id_token` form_post ile geri döner → sunucu RS256 imzası, iss/aud/exp/nonce doğrular. Aynı doğrulanmış e-postaya sahip hesapla otomatik bağlanır.
+
+## Yönetim paneli (`/yonetim`)
+Şifre: `ADMIN_PASSWORD`. Sekmeler: **Özet** (bugünkü/yeni/teklif bekleyen sipariş, ciro, 7 günlük grafik, azalan stok, en çok satanlar), **Siparişler** (arama, durum değiştirme, iç not, CSV), **Ürün ve stok** (yeni ürün ekleme, ad/tür/fiyat düzenleme, stok +/−/ekle/ayarla, toplu fiyat, aktif/pasif, silme, filtreler), **Kullanıcılar**, **Ayarlar ve e-posta** (özellik anahtarı, e-posta kayıtları). Azalan stok eşiği: `LOW_STOCK` (varsayılan 10).
