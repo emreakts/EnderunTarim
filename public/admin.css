@@ -25,3 +25,9 @@ details.panel{margin-bottom:14px}details summary{cursor:pointer}.addf{margin-top
 #nav button svg{opacity:.85}
 
 .cargo{background:var(--soft);padding:10px;border-radius:12px}.cargo input{min-width:220px}
+
+/* ödeme */
+.banks{display:grid;gap:10px}.bank-row{display:grid;grid-template-columns:1fr 1fr 1.6fr 1fr auto;gap:8px;align-items:center}.bank-row input{min-width:0}
+@media(max-width:900px){.bank-row{grid-template-columns:1fr 1fr}.bank-row .mono{grid-column:1/-1}}
+.paybadge{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:99px;background:#fff4d6;color:#8a5a00;margin-left:4px}.paybadge.odendi{background:#dff3e3;color:#17663a}.paybadge.basarisiz{background:#fde3e3;color:#a12727}
+.ok.bad{color:#a12727}code{background:#eef2ec;padding:1px 6px;border-radius:6px;font-size:.92em;word-break:break-all}

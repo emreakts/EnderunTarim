@@ -9,10 +9,13 @@
     const r = await fetch("/api/orders/" + code); const o = await r.json();
     if (!r.ok) { root.append(E.el("p", "alert", o.error || "Hata")); return; }
     const box = E.el("article", "otrack");
+    const od = params.get("odeme");
+    if (od === "ok") { const ok = E.el("div", "ok"); ok.append(E.icon("check"), E.el("div", "", "")); ok.lastChild.append(E.el("strong", "", "Ödemeniz alındı. "), E.el("span", "", "Teşekkür ederiz, siparişiniz hazırlanıyor.")); box.append(ok); }
+    if (od === "hata") box.append(E.el("div", "alert", "Ödeme tamamlanamadı. Aşağıdaki düğmeyle tekrar deneyebilir ya da bizimle iletişime geçebilirsiniz."));
     if (params.get("yeni")) {
       const ok = E.el("div", "ok"); ok.append(E.icon("check"), E.el("div", "", ""));
       ok.lastChild.append(E.el("strong", "", "Siparişiniz alındı! "), E.el("span", "", "Bu kodu saklayın: " + o.code));
-      if (o.payment === "havale") ok.lastChild.append(E.el("p", "", "Havale / EFT açıklamasına sipariş kodunuzu yazın. Hesap bilgileri e-posta ile iletilir."));
+      if (o.payment === "havale" && !(o.banks && o.banks.length)) ok.lastChild.append(E.el("p", "", "Havale / EFT açıklamasına sipariş kodunuzu yazın. Hesap bilgileri e-posta ile iletilir."));
       box.append(ok);
     }
     const head = E.el("header", "ot-head"); const hl = E.el("div");
@@ -27,7 +30,7 @@
       box.append(tl);
     }
     const info = E.el("div", "ot-info");
-    for (const [ic, t, v] of [["pin", "Teslimat", o.district + ", " + o.city], ["list", "Ödeme", o.payment === "havale" ? "Havale / EFT" : "Kapıda ödeme"], ["truck", "Hedef teslim", o.target_date ? new Date(o.target_date).toLocaleDateString("tr-TR") : "Belirtilmedi"]]) {
+    for (const [ic, t, v] of [["pin", "Teslimat", o.district + ", " + o.city], ["list", "Ödeme", (o.payment === "havale" ? "Havale / EFT" : o.payment === "kart" ? "Kredi / banka kartı" : "Kapıda ödeme") + (o.payment !== "kapida" ? (o.pay_status === "odendi" ? " · ödendi ✓" : " · ödeme bekleniyor") : "")], ["truck", "Hedef teslim", o.target_date ? new Date(o.target_date).toLocaleDateString("tr-TR") : "Belirtilmedi"]]) {
       const c = E.el("div"); c.append(E.icon(ic)); const d = E.el("div"); d.append(E.el("small", "", t), E.el("strong", "", v)); c.append(d); info.append(c);
     }
     box.append(info);
@@ -37,6 +40,20 @@
       const copy = E.el("button", "mini", "Kopyala"); copy.type = "button"; copy.onclick = () => { navigator.clipboard && navigator.clipboard.writeText(o.cargo_no).then(() => E.toast("Takip numarası kopyalandı")); }; d.append(copy);
       fetch("/api/carriers").then(r => r.json()).then(c => { const u = c[o.cargo_company]; if (u) { const a = E.el("a", "mini", "Kargoyu takip et"); a.href = u + encodeURIComponent(o.cargo_no); a.target = "_blank"; a.rel = "noopener"; d.append(a); } }).catch(() => {});
       box.append(cg);
+    }
+    if (o.banks && o.banks.length) {
+      const bk = E.el("div", "bank-box"); bk.append(E.el("h3", "", "Havale / EFT bilgileri"), E.el("p", "muted", "Açıklama kısmına sipariş kodunuzu yazın: " + o.code));
+      for (const b of o.banks) {
+        const c = E.el("div", "bank-card"), d = E.el("div"); d.append(E.el("strong", "", b.bank), E.el("small", "", b.holder + (b.note ? " · " + b.note : "")), E.el("span", "mono", b.iban));
+        const cp = E.el("button", "mini", "IBAN'ı kopyala"); cp.type = "button"; cp.onclick = () => navigator.clipboard && navigator.clipboard.writeText(b.iban.replace(/\s/g, "")).then(() => E.toast("IBAN kopyalandı"));
+        c.append(d, cp); bk.append(c);
+      }
+      box.append(bk);
+    }
+    if (o.payment === "kart" && o.pay_status !== "odendi" && o.status !== "iptal") {
+      const pb = E.el("button", "btn pine lg", o.pay_status === "basarisiz" ? "Ödemeyi tekrar dene" : "Kartla öde"); pb.type = "button";
+      pb.onclick = async () => { pb.disabled = true; try { const r = await fetch("/api/orders/" + o.code + "/pay", { method: "POST" }); const d = await r.json(); if (!r.ok) throw new Error(d.error); location.href = d.pay_url; } catch (x) { E.toast(x.message || "Hata", null); pb.disabled = false; } };
+      box.append(pb);
     }
     const list = E.el("ul", "ot-items"); box.append(E.el("h3", "", "Ürünler"), list);
     const photos = {}; try { for (const p of (await E.products()).products) photos[p.slug] = E.img(p); } catch {}

@@ -40,3 +40,13 @@ Kurumsal/KVKK/mesafeli satış metinleri (`public/kurumsal.html`), e-posta bildi
 
 ## Yönetim paneli (`/yonetim`)
 Şifre: `ADMIN_PASSWORD`. Sekmeler: **Özet** (bugünkü/yeni/teklif bekleyen sipariş, ciro, 7 günlük grafik, azalan stok, en çok satanlar), **Siparişler** (arama, durum değiştirme, iç not, CSV), **Ürün ve stok** (yeni ürün ekleme, ad/tür/fiyat düzenleme, stok +/−/ekle/ayarla, toplu fiyat, aktif/pasif, silme, filtreler), **Kullanıcılar**, **Ayarlar ve e-posta** (özellik anahtarı, e-posta kayıtları). Azalan stok eşiği: `LOW_STOCK` (varsayılan 10).
+
+## Ödeme: havale/IBAN ve kartla ödeme (iyzico)
+
+**Yönetim → Ödeme, ayarlar ve e-posta** sayfasından:
+
+- **Banka hesapları:** banka, hesap sahibi, IBAN (TR, kontrol basamağı doğrulanır) ve açıklama ekleyin (en fazla 6). Havale seçen müşteriye sipariş sayfasında ("IBAN'ı kopyala" ile) ve e-postada gösterilir; ödeme alınınca gizlenir.
+- **Kartla ödeme (iyzico Checkout Form):** API anahtarı + gizli anahtarı girin, "Bağlantıyı dene", sonra "Kartla ödemeyi sitede aç". Başta **sandbox** (test) açıktır; canlıya geçerken sandbox'ı kapatıp canlı anahtarları girin. Anahtarlar ortam değişkeniyle de verilebilir (önceliklidir): `IYZICO_API_KEY`, `IYZICO_SECRET_KEY`.
+- Kart bilgisi sitede hiç görünmez: müşteri iyzico'nun güvenli sayfasında öder, dönüşte sonuç iyzico'dan **sunucudan sunucuya doğrulanır** (tutar ve sipariş kodu eşleşmeli). Geri dönüş adresi `SITE_URL/odeme/donus` (canlıda **https** şart; `SITE_URL` doğru ayarlanmalı).
+- Fiyatı teklifle netleşen siparişlerde kart seçeneği çıkmaz. Ödeme başarısız olursa müşteri sipariş sayfasından "Ödemeyi tekrar dene" diyebilir; ödeme sayfası hiç açılamazsa sipariş iptal edilip stok iade edilir.
+- Siparişlerde **Ödendi / Ödeme bekliyor / Ödeme başarısız** rozeti ve havale için "✓ Ödeme alındı" düğmesi vardır; CSV'de "Ödeme durumu" sütunu bulunur.

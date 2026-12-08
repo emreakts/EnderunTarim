@@ -4,6 +4,14 @@
   const by = new Map(products.map(p => [p.slug, p]));
   const itemsBox = document.getElementById("items"), sumBox = document.getElementById("sum");
   const form = document.getElementById("order-form"), err = document.getElementById("error"), submit = document.getElementById("submit");
+  let hasQuote = false, cardOk = false; // kartla ödeme: yönetimden açıksa ve sepette teklifli ürün yoksa görünür
+  function syncCard() {
+    const pc = document.getElementById("pc-kart"), on = cardOk && !hasQuote; pc.hidden = !on;
+    if (!on && form.elements.payment.value === "kart") form.querySelector('input[name=payment][value=havale]').checked = true;
+    submit.lastChild.textContent = form.elements.payment.value === "kart" ? "Ödemeye geç" : "Siparişi tamamla";
+  }
+  form.addEventListener("change", e => { if (e.target.name === "payment") syncCard(); });
+  fetch("/api/payment-info").then(r => r.json()).then(i => { cardOk = !!i.kart; syncCard(); }).catch(() => {});
 
   function lines() {
     let c = E.cart().filter(i => by.has(i.slug));
@@ -36,7 +44,7 @@
     add("Ara toplam", quote && !sub ? "Teklifle netleşir" : E.fmt.format(sub));
     add("Kargo", quote ? "Teklifle netleşir" : ship ? E.fmt.format(ship) : "Ücretsiz");
     add("Toplam", quote ? (sub ? E.fmt.format(sub) + " + teklifli ürünler" : "Teklifle netleşir") : E.fmt.format(sub + ship), "total");
-    document.getElementById("quote-note").hidden = !quote;
+    document.getElementById("quote-note").hidden = !quote; hasQuote = quote; syncCard();
   }
   form.onsubmit = async e => {
     e.preventDefault(); err.hidden = true; submit.disabled = true;
@@ -45,7 +53,7 @@
       const r = await fetch("/api/orders", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...fd, items: lines() }) });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "Sipariş oluşturulamadı.");
-      E.save([]); location.href = "/siparis?kod=" + d.code + "&yeni=1";
+      E.save([]); location.href = d.pay_url || "/siparis?kod=" + d.code + "&yeni=1";
     } catch (x) { err.textContent = x.message; err.hidden = false; submit.disabled = false; }
   };
   fetch("/api/me").then(r => r.json()).then(u => { document.getElementById("login-nudge").hidden = !(u && u.anon); if (u && !u.anon) for (const k of ["name", "phone", "email", "city", "district", "address"]) if (form.elements[k] && !form.elements[k].value) form.elements[k].value = u[k] || ""; }).catch(() => {});

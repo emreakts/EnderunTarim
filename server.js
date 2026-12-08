@@ -20,7 +20,7 @@ if (!ADMIN_PASSWORD) {
 const SHIPPING_FEE = Number(process.env.SHIPPING_FEE || 0);
 const FREE_SHIPPING_OVER = Number(process.env.FREE_SHIPPING_OVER || 0);
 const STATUSES = ["yeni", "onaylandi", "hazirlaniyor", "kargoda", "teslim", "iptal"];
-const PAYMENTS = ["havale", "kapida"];
+const PAYMENTS = ["havale", "kapida", "kart"];
 const SITE_URL = (process.env.SITE_URL || "http://localhost:" + PORT).replace(/\/+$/, "");
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "enderuntarim@gmail.com";
 const CONTACT = "Sorularınız için: +90 530 775 71 54 · enderuntarim@gmail.com · Instagram: @enderuntohum";
@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS mail_log(
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, to_addr TEXT, subject TEXT, status TEXT, error TEXT);
 CREATE INDEX IF NOT EXISTS idx_items_order ON order_items(order_id);
 `);
-for (const c of ["cargo_company TEXT DEFAULT ''", "cargo_no TEXT DEFAULT ''"]) { try { db.exec("ALTER TABLE orders ADD COLUMN " + c); } catch {} }
+for (const c of ["cargo_company TEXT DEFAULT ''", "cargo_no TEXT DEFAULT ''", "pay_status TEXT DEFAULT 'bekliyor'", "pay_ref TEXT DEFAULT ''", "paid_at INTEGER"]) { try { db.exec("ALTER TABLE orders ADD COLUMN " + c); } catch {} }
 
 let SECRET = process.env.SESSION_SECRET;
 if (!SECRET) { // yeniden başlatmada oturumlar düşmesin diye kalıcı
@@ -124,13 +124,38 @@ function productRow(r) {
   return { photo: photoOf(r), slug: r.slug, title: r.title, group: r.grp, family: r.family, unit: r.unit, img: r.img, price: r.price, stock: r.stock, pack: r.pack, active: r.active };
 }
 const A = authMod.init(db, SECRET, SITE_URL);
+const pay = require("./payments");
+
+// ---------- ödeme ayarları (havale / IBAN + iyzico kart) ----------
+const gget = (k, d = "") => { const r = db.prepare("SELECT v FROM site_settings WHERE k=?").get(k); return r ? r.v : d; };
+const gset = (k, v) => db.prepare("INSERT INTO site_settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").run(k, String(v));
+function ibanOk(iban) { // TR IBAN: 26 hane + mod 97
+  if (!/^TR\d{24}$/.test(iban)) return false;
+  const r = (iban.slice(4) + iban.slice(0, 4)).replace(/[A-Z]/g, c => c.charCodeAt(0) - 55);
+  let rem = 0; for (const ch of r) rem = (rem * 10 + Number(ch)) % 97; return rem === 1;
+}
+const ibanFmt = iban => iban.replace(/(.{4})/g, "$1 ").trim();
+function banks() { try { const a = JSON.parse(gget("bank_accounts", "[]")); return Array.isArray(a) ? a : []; } catch { return []; } }
+function bankText() {
+  const b = banks();
+  return b.length ? b.map(x => `${x.bank} — ${x.holder}\nIBAN: ${ibanFmt(x.iban)}${x.note ? "\n" + x.note : ""}`).join("\n\n") : BANK_INFO;
+}
+function cardCfg() { // ortam değişkeni yönetimdeki değerin önüne geçer
+  const apiKey = process.env.IYZICO_API_KEY || gget("iyzico_api"), secret = process.env.IYZICO_SECRET_KEY || gget("iyzico_secret");
+  const sandbox = process.env.IYZICO_BASE_URL ? false : gget("iyzico_sandbox", "1") === "1";
+  return { apiKey, secret, sandbox, baseUrl: process.env.IYZICO_BASE_URL || "", on: gget("card_on") === "1", configured: !!(apiKey && secret) };
+}
+const cardAvailable = () => { const c = cardCfg(); return c.on && c.configured; };
+
 function genCode() { return "ET-" + crypto.randomBytes(5).toString("hex").toUpperCase(); }
 
 function orderView(o, admin) {
   const items = db.prepare("SELECT slug,title,unit,qty,price FROM order_items WHERE order_id=?").all(o.id);
   const v = { code: o.code, created: o.created, status: o.status, city: o.city, district: o.district, payment: o.payment,
+    pay_status: o.pay_status || "bekliyor", paid_at: o.paid_at || null,
     subtotal: o.subtotal, shipping: o.shipping, total: o.total, needs_quote: !!o.needs_quote, target_date: o.target_date, items,
     cargo_company: o.cargo_company || "", cargo_no: o.cargo_no || "" };
+  if (!admin && o.payment === "havale" && o.status !== "iptal" && o.pay_status !== "odendi") v.banks = banks().map(x => ({ bank: x.bank, holder: x.holder, iban: ibanFmt(x.iban), note: x.note || "" }));
   if (admin) Object.assign(v, { id: o.id, name: o.name, phone: o.phone, email: o.email, address: o.address, note: o.note, admin_note: o.admin_note });
   return v;
 }
@@ -165,8 +190,9 @@ function mailOrderCreated(o) { // müşteri + yönetici; hata sipariş akışın
   const v = orderView(db.prepare("SELECT * FROM orders WHERE code=?").get(o.code), true);
   const link = `${SITE_URL}/siparis?kod=${v.code}`;
   const total = v.needs_quote ? "Bazı ürünlerin fiyatı teklifle netleşecek; satış ekibimiz sizinle iletişime geçecek." : `Toplam: ${tl(v.total)}`;
-  const pay = v.payment === "havale" ? "Ödeme: Havale / EFT. Açıklamaya sipariş kodunuzu yazın." + (BANK_INFO ? "\n" + BANK_INFO : "\nHesap bilgileri ayrıca iletilecektir.") : "Ödeme: Kapıda ödeme.";
-  const cust = `Merhaba ${v.name},\n\nSiparişiniz alındı. Sipariş kodunuz: ${v.code}\n\n${itemLines(v)}\n\n${total}\n${pay}\n\nTeslimat: ${v.address}, ${v.district}/${v.city}\n\nSipariş durumunu buradan takip edebilirsiniz: ${link}\n\n${CONTACT}\n\nEnderun Tohum`;
+  const bt = bankText();
+  const payTxt = v.payment === "havale" ? "Ödeme: Havale / EFT. Açıklamaya sipariş kodunuzu yazın.\n" + (bt || "Hesap bilgileri ayrıca iletilecektir.") : v.payment === "kart" ? "Ödeme: Kredi / banka kartı (online). Ödeme sonucunu sipariş sayfanızdan görebilirsiniz." : "Ödeme: Kapıda ödeme.";
+  const cust = `Merhaba ${v.name},\n\nSiparişiniz alındı. Sipariş kodunuz: ${v.code}\n\n${itemLines(v)}\n\n${total}\n${payTxt}\n\nTeslimat: ${v.address}, ${v.district}/${v.city}\n\nSipariş durumunu buradan takip edebilirsiniz: ${link}\n\n${CONTACT}\n\nEnderun Tohum`;
   mailer.sendMail({ to: v.email, subject: `Siparişiniz alındı (${v.code})`, text: cust }, logMail).catch(() => {});
   if (ADMIN_EMAIL) {
     const adm = `Yeni sipariş: ${v.code}\n${v.name} · ${v.phone} · ${v.email}\n${v.address}, ${v.district}/${v.city}\n${v.target_date ? "Hedef tarih: " + v.target_date + "\n" : ""}${v.note ? "Not: " + v.note + "\n" : ""}\n${itemLines(v)}\n\n${v.needs_quote ? "TEKLİF GEREKLİ" : total}\nÖdeme: ${v.payment}`;
@@ -175,6 +201,26 @@ function mailOrderCreated(o) { // müşteri + yönetici; hata sipariş akışın
 }
 const CARRIERS = { "Yurtiçi Kargo": "https://www.yurticikargo.com/tr/online-servisler/gonderi-sorgula?code=", "Aras Kargo": "https://www.araskargo.com.tr/trs/gonderi-takip?code=",
   "MNG Kargo": "https://www.mngkargo.com.tr/gonderi-takip?code=", "PTT Kargo": "https://gonderitakip.ptt.gov.tr/Track/Verify?q=", "Sürat Kargo": "https://www.suratkargo.com.tr/gonderi-takip?code=", "HepsiJet": "", "UPS": "https://www.ups.com/track?tracknum=", "Diğer": "" };
+async function startCard(code, clientIp) {
+  const o = db.prepare("SELECT * FROM orders WHERE code=?").get(code);
+  const items = db.prepare("SELECT title,qty,price FROM order_items WHERE order_id=?").all(o.id);
+  const r = await pay.initialize(cardCfg(), { ...o, items }, SITE_URL + "/odeme/donus", clientIp && clientIp.replace(/^::ffff:/, ""));
+  if (!r.url) throw new Error("ödeme adresi gelmedi");
+  db.prepare("UPDATE orders SET pay_ref=?, pay_status='bekliyor' WHERE id=?").run(r.token, o.id);
+  return r.url;
+}
+function cancelOrder(code) {
+  const o = db.prepare("SELECT * FROM orders WHERE code=?").get(code);
+  if (!o || o.status === "iptal") return;
+  const up = db.prepare("UPDATE products SET stock=stock+? WHERE slug=? AND stock IS NOT NULL");
+  for (const it of db.prepare("SELECT slug,qty FROM order_items WHERE order_id=?").all(o.id)) up.run(it.qty, it.slug);
+  db.prepare("UPDATE orders SET status='iptal' WHERE id=?").run(o.id);
+}
+function mailPaid(o) {
+  const text = `Merhaba ${o.name},\n\n${o.code} kodlu siparişinizin ödemesi alındı (${tl(o.total)}). Teşekkür ederiz.\n\nSipariş sayfası: ${SITE_URL}/siparis?kod=${o.code}\n\n${CONTACT}\n\nEnderun Tohum`;
+  mailer.sendMail({ to: o.email, subject: `Ödemeniz alındı (${o.code})`, text }, logMail).catch(() => {});
+  if (ADMIN_EMAIL) mailer.sendMail({ to: ADMIN_EMAIL, subject: `Kart ödemesi alındı ${o.code}`, text: `${o.code} · ${o.name} · ${tl(o.total)} kartla ödendi.` }, logMail).catch(() => {});
+}
 function mailCargo(o) {
   const text = `Merhaba ${o.name},\n\n${o.code} kodlu siparişiniz kargoya verildi.\nKargo firması: ${o.cargo_company || "-"}\nTakip numarası: ${o.cargo_no}\n\nSipariş sayfası: ${SITE_URL}/siparis?kod=${o.code}\n\n${CONTACT}\n\nEnderun Tohum`;
   mailer.sendMail({ to: o.email, subject: `Kargo takip numaranız (${o.code})`, text }, logMail).catch(() => {});
@@ -208,6 +254,7 @@ async function api(req, res, url) {
     if (f.target && !/^\d{4}-\d{2}-\d{2}$/.test(f.target)) return json(res, 400, { error: "Tarih biçimi hatalı." });
     if (!Array.isArray(b.items) || !b.items.length || b.items.length > 100) return json(res, 400, { error: "Sepet boş." });
 
+    if (f.payment === "kart" && !cardAvailable()) return json(res, 400, { error: "Kartla ödeme şu an kullanılamıyor. Başka bir yöntem seçin." });
     const get = db.prepare("SELECT * FROM products WHERE slug=? AND active=1");
     const lines = []; const seen = new Set(); let subtotal = 0, quote = false;
     for (const it of b.items) {
@@ -221,6 +268,7 @@ async function api(req, res, url) {
       if (pr.price === null) quote = true; else subtotal += pr.price * qty;
       lines.push({ pr, qty });
     }
+    if (f.payment === "kart" && quote) return json(res, 400, { error: "Fiyatı teklifle netleşen ürünlerde kartla ödeme yapılamaz." });
     subtotal = money(subtotal);
     const shipping = quote || (FREE_SHIPPING_OVER && subtotal >= FREE_SHIPPING_OVER) ? 0 : SHIPPING_FEE;
     const total = money(subtotal + shipping);
@@ -243,7 +291,50 @@ async function api(req, res, url) {
       throw e;
     }
     mailOrderCreated({ code });
+    if (f.payment === "kart") {
+      try { return json(res, 201, { code, total, needs_quote: quote, pay_url: await startCard(code, ip(req)) }); }
+      catch (e) { // ödeme sayfası açılamadı: siparişi geri al, stok iade
+        cancelOrder(code); console.log("iyzico başlatma hatası:", e.message);
+        return json(res, 502, { error: "Kart ödemesi şu an başlatılamadı. Lütfen başka bir yöntem deneyin ya da daha sonra tekrar deneyin." });
+      }
+    }
     return json(res, 201, { code, total, needs_quote: quote });
+  }
+
+  if (m === "GET" && p === "/api/payment-info") return json(res, 200, { kart: cardAvailable(), havale: true, kapida: true });
+
+  // kart: ödeme sayfasını (yeniden) aç
+  let mm0;
+  if (m === "POST" && (mm0 = /^\/api\/orders\/(ET-[0-9A-F]{10})\/pay$/.exec(p))) {
+    if (!sameOrigin(req)) return json(res, 403, { error: "Geçersiz istek kaynağı." });
+    if (limited("pay:" + ip(req), 15, 600e3)) return json(res, 429, { error: "Çok fazla deneme." });
+    const o = db.prepare("SELECT * FROM orders WHERE code=?").get(mm0[1]);
+    if (!o || o.payment !== "kart") return json(res, 404, { error: "Sipariş bulunamadı." });
+    if (o.status === "iptal" || o.pay_status === "odendi") return json(res, 409, { error: "Bu sipariş için ödeme yapılamaz." });
+    if (!cardAvailable()) return json(res, 400, { error: "Kartla ödeme şu an kullanılamıyor." });
+    try { return json(res, 200, { pay_url: await startCard(o.code, ip(req)) }); }
+    catch (e) { console.log("iyzico başlatma hatası:", e.message); return json(res, 502, { error: "Ödeme sayfası açılamadı. Biraz sonra tekrar deneyin." }); }
+  }
+
+  // iyzico dönüşü (müşteri tarayıcısı POST eder). Sonuca güvenmeyiz: token sunucudan doğrulanır.
+  if (m === "POST" && p === "/odeme/donus") {
+    let token = "";
+    try { const chunks = []; let n = 0; for await (const c of req) { n += c.length; if (n > 20000) break; chunks.push(c); } token = new URLSearchParams(Buffer.concat(chunks).toString("utf8")).get("token") || ""; } catch {}
+    const back = (code, st) => send(res, 303, "", { Location: "/siparis?kod=" + code + "&odeme=" + st, "Cache-Control": "no-store" });
+    if (!token || limited("odeme:" + ip(req), 40, 600e3)) return send(res, 303, "", { Location: "/siparis" });
+    const o = db.prepare("SELECT * FROM orders WHERE pay_ref=? AND payment='kart'").get(token);
+    if (!o) return send(res, 303, "", { Location: "/siparis?odeme=hata" });
+    if (o.pay_status === "odendi") return back(o.code, "ok");
+    try {
+      const r = await pay.retrieve(cardCfg(), token);
+      if (r.ok && r.code === o.code && Math.abs(r.paid - o.total) < 0.01) {
+        db.prepare("UPDATE orders SET pay_status='odendi', paid_at=? WHERE id=?").run(Date.now(), o.id);
+        mailPaid(o); return back(o.code, "ok");
+      }
+      console.log("kart ödemesi başarısız:", o.code, r.error);
+    } catch (e) { console.log("iyzico doğrulama hatası:", e.message); }
+    db.prepare("UPDATE orders SET pay_status='basarisiz' WHERE id=? AND pay_status!='odendi'").run(o.id);
+    return back(o.code, "hata");
   }
 
   if (m === "GET" && p === "/api/credits") return flag("show_credits") ? json(res, 200, credits) : json(res, 404, { error: "Kapalı." });
@@ -354,23 +445,59 @@ async function api(req, res, url) {
         const cur = db.prepare("SELECT * FROM orders WHERE id=?").get(o.id);
         if (no && no !== o.cargo_no && ["kargoda", "teslim"].includes(cur.status)) mailCargo(cur);
       }
+      if (b.pay_status !== undefined) {
+        if (!["odendi", "bekliyor"].includes(b.pay_status)) return json(res, 400, { error: "Geçersiz ödeme durumu." });
+        db.prepare("UPDATE orders SET pay_status=?, paid_at=? WHERE id=?").run(b.pay_status, b.pay_status === "odendi" ? Date.now() : null, o.id);
+        if (b.pay_status === "odendi" && o.pay_status !== "odendi") mailPaid(o);
+      }
       if (b.admin_note !== undefined) db.prepare("UPDATE orders SET admin_note=? WHERE id=?").run(clean(b.admin_note, 1000), o.id);
       return json(res, 200, orderView(db.prepare("SELECT * FROM orders WHERE id=?").get(o.id), true));
     }
     if (p === "/api/admin/orders.csv" && m === "GET") {
       const q = v => '"' + String(v ?? "").replace(/"/g, '""').replace(/^([=+\-@])/, "'$1") + '"';
-      const lines = ["Kod;Tarih;Durum;Ad;Telefon;E-posta;İl;İlçe;Adres;Ödeme;Ürünler;Toplam"];
+      const lines = ["Kod;Tarih;Durum;Ad;Telefon;E-posta;İl;İlçe;Adres;Ödeme;Ödeme durumu;Ürünler;Toplam"];
       for (const o of db.prepare("SELECT * FROM orders ORDER BY id DESC").all()) {
         const its = db.prepare("SELECT title,qty,unit FROM order_items WHERE order_id=?").all(o.id).map(i => `${i.title} x${i.qty} ${i.unit}`).join(" | ");
-        lines.push([o.code, new Date(o.created).toISOString(), o.status, o.name, o.phone, o.email, o.city, o.district, o.address, o.payment, its, o.needs_quote ? "teklif" : o.total].map(q).join(";"));
+        lines.push([o.code, new Date(o.created).toISOString(), o.status, o.name, o.phone, o.email, o.city, o.district, o.address, o.payment, o.pay_status, its, o.needs_quote ? "teklif" : o.total].map(q).join(";"));
       }
       return send(res, 200, "﻿" + lines.join("\r\n"), { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": "attachment; filename=siparisler.csv" });
     }
-    if (p === "/api/admin/settings" && m === "GET") return json(res, 200, { show_credits: flag("show_credits") });
+    const settingsView = () => {
+      const c = cardCfg(), env = !!(process.env.IYZICO_API_KEY || process.env.IYZICO_SECRET_KEY);
+      const mask = k => k ? (k.length > 8 ? k.slice(0, 4) + "••••" + k.slice(-3) : "••••") : "";
+      return { show_credits: flag("show_credits"), banks: banks().map(x => ({ ...x, iban: ibanFmt(x.iban) })),
+        card: { on: c.on, sandbox: gget("iyzico_sandbox", "1") === "1", apiKey: mask(c.apiKey), secretSet: !!c.secret, configured: c.configured, env, available: c.on && c.configured, callback: SITE_URL + "/odeme/donus", https: SITE_URL.startsWith("https://") } };
+    };
+    if (p === "/api/admin/settings" && m === "GET") return json(res, 200, settingsView());
     if (p === "/api/admin/settings" && m === "PATCH") {
-      const b = await readBody(req, 500);
+      const b = await readBody(req, 20000);
       if (b.show_credits !== undefined) setFlag("show_credits", !!b.show_credits);
-      return json(res, 200, { show_credits: flag("show_credits") });
+      if (b.banks !== undefined) {
+        if (!Array.isArray(b.banks) || b.banks.length > 6) return json(res, 400, { error: "En fazla 6 hesap eklenebilir." });
+        const out = [];
+        for (const x of b.banks) {
+          const iban = String(x && x.iban || "").replace(/\s+/g, "").toUpperCase(), bank = clean(x && x.bank, 60), holder = clean(x && x.holder, 90);
+          if (!bank || !holder) return json(res, 400, { error: "Banka adı ve hesap sahibi gerekli." });
+          if (!ibanOk(iban)) return json(res, 400, { error: (bank || "Hesap") + ": IBAN geçersiz (TR ile başlayan 26 haneli, doğru kontrol basamaklı olmalı)." });
+          out.push({ bank, holder, iban, note: clean(x.note, 120) });
+        }
+        gset("bank_accounts", JSON.stringify(out));
+      }
+      if (b.card && typeof b.card === "object") {
+        const c = b.card;
+        if (c.apiKey !== undefined && !/^[•]/.test(String(c.apiKey)) && !String(c.apiKey).includes("••")) gset("iyzico_api", clean(c.apiKey, 120));
+        if (c.secret) gset("iyzico_secret", clean(c.secret, 160));
+        if (c.sandbox !== undefined) gset("iyzico_sandbox", c.sandbox ? "1" : "0");
+        if (c.on !== undefined) {
+          if (c.on && !cardCfg().configured) return json(res, 400, { error: "Önce iyzico API anahtarı ve gizli anahtarı kaydedin." });
+          gset("card_on", c.on ? "1" : "0");
+        }
+      }
+      return json(res, 200, settingsView());
+    }
+    if (p === "/api/admin/payments/check" && m === "POST") {
+      const c = cardCfg(); if (!c.configured) return json(res, 400, { error: "Anahtarlar kayıtlı değil." });
+      try { return json(res, 200, await pay.check(c)); } catch (e) { return json(res, 200, { ok: false, error: "iyzico'ya ulaşılamadı: " + e.message }); }
     }
     if (p === "/api/admin/mail" && m === "GET")
       return json(res, 200, { enabled: mailer.enabled(), log: db.prepare("SELECT ts,to_addr,subject,status,error FROM mail_log ORDER BY id DESC LIMIT 100").all() });
@@ -481,7 +608,7 @@ function serveStatic(req, res, url) {
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://x");
-    if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/")) return await api(req, res, url);
+    if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/") || url.pathname === "/odeme/donus") return await api(req, res, url);
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "Yöntem yok");
     serveStatic(req, res, url);
   } catch (e) {

@@ -65,7 +65,10 @@
       if (o.note) box.append(el("div", "", "Not: " + o.note));
       if (o.cargo_no) box.append(el("div", "", "📦 " + (o.cargo_company || "Kargo") + " · " + o.cargo_no));
       box.append(el("div", "", o.items.map(i => i.title + " ×" + i.qty + " " + i.unit).join(", ")));
-      box.append(el("div", "", (o.payment === "havale" ? "Havale" : "Kapıda") + " · " + (o.needs_quote ? "TEKLİF GEREKLİ" : E.fmt.format(o.total))));
+      const PL = { havale: "Havale / EFT", kapida: "Kapıda ödeme", kart: "Kart" }, paidRow = el("div", "");
+      paidRow.append(PL[o.payment] + " · " + (o.needs_quote ? "TEKLİF GEREKLİ" : E.fmt.format(o.total)) + " ");
+      if (o.payment !== "kapida") { const ps = o.pay_status === "odendi" ? "Ödendi" : o.pay_status === "basarisiz" ? "Ödeme başarısız" : "Ödeme bekliyor"; paidRow.append(el("span", "paybadge " + (o.pay_status || "bekliyor"), ps)); }
+      box.append(paidRow);
       const row = el("div", "tools"); const sel = document.createElement("select");
       for (const s of Object.keys(LABEL)) { const op = document.createElement("option"); op.value = s; op.textContent = LABEL[s]; if (s === o.status) op.selected = true; sel.append(op); }
       sel.onchange = async () => { if (sel.value === "iptal" && !confirm("Sipariş iptal edilip stok iade edilsin mi?")) { sel.value = o.status; return; } await call("/api/admin/orders/" + o.id, "PATCH", { status: sel.value }); E.toast(o.code + ": " + LABEL[sel.value]); loadOrders(); };
@@ -74,7 +77,9 @@
       if (nx) { const nb = el("button", "btn pine sm", "→ " + LABEL[nx]); nb.onclick = async () => { await call("/api/admin/orders/" + o.id, "PATCH", { status: nx }); E.toast(o.code + ": " + LABEL[nx]); loadOrders(); }; row.append(nb); }
       const wa = el("a", "btn line sm", "WhatsApp"); wa.href = "https://wa.me/" + String(o.phone).replace(/\D/g, "").replace(/^0/, "90"); wa.target = "_blank"; wa.rel = "noopener";
       const ph = el("a", "btn line sm", "Ara"); ph.href = "tel:" + o.phone;
-      row.append(sel, note, wa, ph); box.append(row);
+      row.append(sel, note, wa, ph);
+      if (o.payment !== "kapida" && o.status !== "iptal") { const pb = el("button", "btn line sm", o.pay_status === "odendi" ? "Ödemeyi geri al" : "✓ Ödeme alındı"); pb.onclick = async () => { await call("/api/admin/orders/" + o.id, "PATCH", { pay_status: o.pay_status === "odendi" ? "bekliyor" : "odendi" }); E.toast(o.code + ": ödeme durumu güncellendi"); loadOrders(); }; row.append(pb); }
+      box.append(row);
       if (o.status === "kargoda" || o.status === "teslim") {
         const cr = el("div", "tools cargo"); const cs = document.createElement("select"); cs.setAttribute("aria-label", "Kargo firması");
         for (const c of CARRIERS) { const op = document.createElement("option"); op.textContent = c; if (c === (o.cargo_company || CARRIERS[0])) op.selected = true; cs.append(op); }
@@ -148,11 +153,48 @@
 
   // ---- ayarlar ----
   async function loadSettings() {
-    $("set-credits").checked = (await call("/api/admin/settings")).show_credits;
+    const st = await call("/api/admin/settings"); $("set-credits").checked = st.show_credits; renderBanks(st.banks); renderCard(st.card);
     const m = await call("/api/admin/mail");
     $("mailstate").textContent = m.enabled ? "E-posta gönderimi AÇIK (SMTP tanımlı)." : "E-posta gönderimi KAPALI: SMTP_HOST/SMTP_USER/SMTP_PASS tanımlanmadı. Bildirimler yalnızca kayıt altına alınır.";
     $("maillog").replaceChildren(m.log.length ? table(["Zaman", "Alıcı", "Konu", "Durum"], m.log.map(l => { const r = document.createElement("tr"); r.append(cell("td", new Date(l.ts).toLocaleString("tr-TR")), cell("td", l.to_addr), cell("td", l.subject), cell("td", l.status + (l.error ? " · " + l.error : ""))); return r; })) : el("p", "muted panel", "E-posta kaydı yok."));
   }
+  // ---- banka hesapları ----
+  const msg = (id, t, bad) => { const m = $(id); m.textContent = t; m.hidden = false; m.classList.toggle("bad", !!bad); };
+  function bankRow(b) {
+    const r = el("div", "bank-row");
+    const f = (ph, v, k, w) => { const i = document.createElement("input"); i.placeholder = ph; i.value = v || ""; i.dataset.k = k; i.setAttribute("aria-label", ph); if (w) i.className = w; return i; };
+    const del = el("button", "mini del", "Sil"); del.type = "button"; del.onclick = () => r.remove();
+    r.append(f("Banka adı (ör. Ziraat Bankası)", b.bank, "bank"), f("Hesap sahibi", b.holder, "holder"), f("IBAN (TR…)", b.iban, "iban", "mono"), f("Açıklama (isteğe bağlı)", b.note, "note"), del);
+    return r;
+  }
+  function renderBanks(list) {
+    $("bank-list").replaceChildren(...(list.length ? list : []).map(bankRow));
+    if (!list.length) $("bank-list").append(el("p", "muted", "Henüz hesap eklenmedi. Havale seçen müşteriye hesap bilgisi gösterilmez."));
+  }
+  $("bank-add").onclick = () => { const l = $("bank-list"); l.querySelectorAll("p.muted").forEach(p => p.remove()); l.append(bankRow({})); l.lastChild.querySelector("input").focus(); };
+  $("bank-save").onclick = async () => {
+    const banks = [...$("bank-list").querySelectorAll(".bank-row")].map(r => Object.fromEntries([...r.querySelectorAll("input")].map(i => [i.dataset.k, i.value])));
+    try { const d = await call("/api/admin/settings", "PATCH", { banks }); renderBanks(d.banks); msg("bank-msg", d.banks.length + " hesap kaydedildi."); E.toast("Banka hesapları kaydedildi"); } catch (e) { msg("bank-msg", e.message || "Kaydedilemedi", true); }
+  };
+  // ---- kart (iyzico) ----
+  function renderCard(c) {
+    $("ic-api").value = c.apiKey; $("ic-secret").value = ""; $("ic-secret").placeholder = c.secretSet ? "•••••• (kayıtlı — değiştirmek için yazın)" : "Gizli anahtar";
+    $("ic-sandbox").checked = c.sandbox; $("ic-on").checked = c.on; $("ic-cb").textContent = c.callback;
+    for (const i of ["ic-api", "ic-secret", "ic-sandbox"]) $(i).disabled = c.env;
+    $("card-state").textContent = (c.env ? "Anahtarlar sunucu ortam değişkenlerinden (IYZICO_API_KEY / IYZICO_SECRET_KEY) geliyor. " : "") +
+      (c.available ? "Durum: sitede AÇIK" + (c.sandbox ? " (TEST ortamı — gerçek para çekilmez)." : " (CANLI).") : c.configured ? "Durum: anahtarlar kayıtlı, sitede KAPALI." : "Durum: anahtarlar girilmedi, kartla ödeme KAPALI.") + (c.available && !c.sandbox && !c.https ? " ⚠️ SITE_URL https değil; canlı ödeme için gerekir." : "");
+  }
+  $("ic-save").onclick = async () => {
+    try { const d = await call("/api/admin/settings", "PATCH", { card: { apiKey: $("ic-api").value.trim(), secret: $("ic-secret").value.trim(), sandbox: $("ic-sandbox").checked } }); renderCard(d.card); msg("card-msg", "Anahtarlar kaydedildi."); } catch (e) { msg("card-msg", e.message || "Kaydedilemedi", true); }
+  };
+  $("ic-check").onclick = async () => {
+    $("ic-check").disabled = true;
+    try { const d = await call("/api/admin/payments/check", "POST", {}); msg("card-msg", d.ok ? "✅ " + d.note : "❌ " + d.error, !d.ok); } catch (e) { msg("card-msg", e.message || "Hata", true); }
+    $("ic-check").disabled = false;
+  };
+  $("ic-on").onchange = async () => {
+    try { const d = await call("/api/admin/settings", "PATCH", { card: { on: $("ic-on").checked } }); renderCard(d.card); msg("card-msg", d.card.on ? "Kartla ödeme sitede açıldı." : "Kartla ödeme kapatıldı."); } catch (e) { $("ic-on").checked = false; msg("card-msg", e.message || "Açılamadı", true); }
+  };
   $("set-credits").onchange = async () => {
     const d = await call("/api/admin/settings", "PATCH", { show_credits: $("set-credits").checked });
     $("set-credits").checked = d.show_credits; $("set-msg").textContent = d.show_credits ? "Açıldı: bağlantı ve sayfa yayında." : "Kapatıldı: bağlantı ve sayfa yayından kalktı."; $("set-msg").hidden = false;
